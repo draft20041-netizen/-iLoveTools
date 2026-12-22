@@ -1,15 +1,81 @@
+import { lazy, Suspense } from 'react';
 import { Clock } from 'lucide-react';
 import { ToolWorkspaceLayout } from '../components/ToolWorkspaceLayout';
 import type { EffectiveTool } from '../context/AppContext';
 import { useApp } from '../context/AppContext';
-import { ImageToolRouter } from '../tools/ImageTools';
-import { PdfToolRouter } from '../tools/PdfTools';
-import { QrToolRouter } from '../tools/QrTools';
-import { TextDevToolRouter } from '../tools/TextDevTools';
-import { UrlToolRouter } from '../tools/UrlTools';
-import { EXTRA_TOOL_IDS, ExtraToolRouter } from '../tools/ExtraTools';
-import { DEV_EXTRA_TOOL_IDS, DevExtraToolRouter } from '../tools/DevToolsExtra';
-import { APP_BUILDER_TOOL_IDS, AppBuilderToolRouter } from '../tools/AppBuilderTools';
+
+const IdPhotoToolRouter = lazy(() =>
+  import('../tools/IdPhotoStudioTool').then((m) => ({ default: m.IdPhotoToolRouter }))
+);
+const AppBuilderToolRouter = lazy(() =>
+  import('../tools/AppBuilderTools').then((m) => ({ default: m.AppBuilderToolRouter }))
+);
+const DevExtraToolRouter = lazy(() =>
+  import('../tools/DevToolsExtra').then((m) => ({ default: m.DevExtraToolRouter }))
+);
+const ExtraToolRouter = lazy(() =>
+  import('../tools/ExtraTools').then((m) => ({ default: m.ExtraToolRouter }))
+);
+const PdfToolRouter = lazy(() =>
+  import('../tools/PdfTools').then((m) => ({ default: m.PdfToolRouter }))
+);
+const ImageToolRouter = lazy(() =>
+  import('../tools/ImageTools').then((m) => ({ default: m.ImageToolRouter }))
+);
+const QrToolRouter = lazy(() =>
+  import('../tools/QrTools').then((m) => ({ default: m.QrToolRouter }))
+);
+const UrlToolRouter = lazy(() =>
+  import('../tools/UrlTools').then((m) => ({ default: m.UrlToolRouter }))
+);
+const TextDevToolRouter = lazy(() =>
+  import('../tools/TextDevTools').then((m) => ({ default: m.TextDevToolRouter }))
+);
+
+const ID_PHOTO_TOOL_IDS = new Set([
+  'passport-photo-resizer',
+  'stamp-photo-maker',
+  'id-photo-sheet-maker',
+]);
+
+const APP_BUILDER_TOOL_IDS = new Set([
+  'apk-bundle-debugger',
+  'html-to-app-generator',
+  'framework-to-app-generator',
+  'pwa-manifest-builder',
+]);
+
+const DEV_EXTRA_TOOL_IDS = new Set([
+  'json-to-typescript',
+  'sql-formatter',
+  'cron-expression-builder',
+  'chmod-calculator',
+  'http-status-lookup',
+  'html-entity-encoder',
+  'url-query-parser',
+  'css-box-shadow-generator',
+  'xml-formatter',
+  'yaml-json-converter',
+  'hex-rgb-hsl-converter',
+  'lorem-json-generator',
+]);
+
+const EXTRA_TOOL_IDS = new Set([
+  'image-watermark',
+  'image-filters',
+  'markdown-to-html',
+  'text-diff-checker',
+  'sort-lines',
+  'csv-to-json',
+  'json-to-csv',
+  'regex-tester',
+  'jwt-decoder',
+  'number-base-converter',
+  'loan-calculator',
+  'bmi-calculator',
+  'tip-calculator',
+  'stopwatch-timer',
+]);
 
 export function ToolPage({ tool }: { tool: EffectiveTool }) {
   const { navigate } = useApp();
@@ -44,7 +110,8 @@ export function ToolPage({ tool }: { tool: EffectiveTool }) {
   }
 
   let workspace: React.ReactNode = null;
-  if (APP_BUILDER_TOOL_IDS.has(tool.id)) workspace = <AppBuilderToolRouter toolId={tool.id} />;
+  if (ID_PHOTO_TOOL_IDS.has(tool.id)) workspace = <IdPhotoToolRouter toolId={tool.id} />;
+  else if (APP_BUILDER_TOOL_IDS.has(tool.id)) workspace = <AppBuilderToolRouter toolId={tool.id} />;
   else if (DEV_EXTRA_TOOL_IDS.has(tool.id)) workspace = <DevExtraToolRouter toolId={tool.id} />;
   else if (EXTRA_TOOL_IDS.has(tool.id)) workspace = <ExtraToolRouter toolId={tool.id} />;
   else if (tool.category === 'pdf') workspace = <PdfToolRouter toolId={tool.id} />;
@@ -53,5 +120,20 @@ export function ToolPage({ tool }: { tool: EffectiveTool }) {
   else if (tool.category === 'url') workspace = <UrlToolRouter toolId={tool.id} />;
   else workspace = <TextDevToolRouter toolId={tool.id} />;
 
-  return <ToolWorkspaceLayout tool={tool}>{workspace}</ToolWorkspaceLayout>;
+  return (
+    <ToolWorkspaceLayout tool={tool}>
+      <Suspense
+        fallback={
+          <div className="py-16 flex items-center justify-center">
+            <div
+              className="h-6 w-6 animate-spin rounded-full border-2 border-[#2563EB] border-t-transparent"
+              aria-label="Loading tool workspace"
+            />
+          </div>
+        }
+      >
+        {workspace}
+      </Suspense>
+    </ToolWorkspaceLayout>
+  );
 }

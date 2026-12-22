@@ -24,14 +24,14 @@ function ManagedHtmlPage({ pageKey }: { pageKey: ContentPageKey }) {
   };
 
   return (
-    <article className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-12 space-y-8">
+    <article className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-7 sm:py-8 space-y-6">
       <SeoHead
         title={data.title || meta.label}
         description={data.subtitle || `${data.title} for ${siteConfig.brandName}.`}
         canonicalPath={meta.path}
       />
 
-      <header className="space-y-3 border-b border-[#E2E8F0] dark:border-slate-800 pb-6">
+      <header className="space-y-2.5 border-b border-[#E2E8F0] dark:border-slate-800 pb-5">
         <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B] dark:text-slate-400">
           <button type="button" onClick={() => navigate('/')} className="hover:text-[#111827] dark:hover:text-white">
             Home
@@ -61,7 +61,7 @@ function ManagedHtmlPage({ pageKey }: { pageKey: ContentPageKey }) {
         dangerouslySetInnerHTML={{ __html: safeHtml }}
       />
 
-      <footer className="mt-10 rounded-2xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <footer className="mt-7 rounded-2xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <p className="font-display text-sm font-semibold text-[#111827] dark:text-white">
             Related pages
@@ -116,7 +116,7 @@ export function ContactPage() {
   const [sent, setSent] = useState(false);
 
   return (
-    <article className="mx-auto max-w-2xl px-4 sm:px-6 py-12 space-y-6">
+    <article className="mx-auto max-w-2xl px-4 sm:px-6 py-7 sm:py-8 space-y-5">
       <SeoHead
         title="Contact Us"
         description={`Contact the ${siteConfig.brandName} team at ${siteConfig.parentBrand}.`}
@@ -136,7 +136,7 @@ export function ContactPage() {
         </p>
       </div>
       {sent ? (
-        <div className="rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/60 dark:bg-emerald-950/30 p-6 text-sm text-emerald-800 dark:text-emerald-300">
+        <div className="rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/60 dark:bg-emerald-950/30 p-5 text-sm text-emerald-800 dark:text-emerald-300">
           Your email client should open with your message addressed to {siteConfig.contactEmail}. Thank you for reaching out.
         </div>
       ) : (
@@ -148,7 +148,7 @@ export function ContactPage() {
             window.location.href = `mailto:${siteConfig.contactEmail}?subject=${subject}&body=${body}`;
             setSent(true);
           }}
-          className="space-y-4 rounded-2xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-6"
+          className="space-y-4 rounded-2xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-5"
         >
           <label className="block text-sm"><span className="block font-medium mb-1">Your name</span><input required type="text" value={name} onChange={(e) => setName(e.target.value)} className="w-full rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" /></label>
           <label className="block text-sm"><span className="block font-medium mb-1">Email address</span><input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="w-full rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" /></label>

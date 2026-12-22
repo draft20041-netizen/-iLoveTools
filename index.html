@@ -32,10 +32,29 @@
     <link
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
     <script>
       (function () {
         try {
+          window.addEventListener(
+            'error',
+            function (ev) {
+              var fn = (ev && ev.filename) || '';
+              if (fn.indexOf('chrome-extension://') === 0 || fn.indexOf('moz-extension://') === 0) {
+                ev.preventDefault();
+                ev.stopImmediatePropagation();
+              }
+            },
+            true
+          );
           var saved = localStorage.getItem('ilovetools_theme');
           if (saved === 'dark') {
             document.documentElement.classList.add('dark');

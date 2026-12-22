@@ -1,8 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Copy, Download, Pause, Play, RotateCcw } from 'lucide-react';
+import { Copy, Download, Eye, FileArchive, Loader2, Pause, Play, RotateCcw } from 'lucide-react';
 import { FileUploadZone } from '../components/FileUploadZone';
+import { PhotoAdjustmentsPanel } from '../components/PhotoAdjustmentsPanel';
 import { useApp } from '../context/AppContext';
-import { copyText, downloadBlob } from '../utils/format';
+import { copyText, downloadBlob, formatBytes, stripExt } from '../utils/format';
+import {
+  applyVignetteOverlay,
+  buildCanvasFilterString,
+  DEFAULT_IMAGE_FILTERS,
+  loadImageElement,
+  processImage,
+  zipFiles,
+  type ImageFilterOptions,
+  type OutputImageFormat,
+} from '../utils/imageUtils';
 
 export const EXTRA_TOOL_IDS = new Set([
   'image-watermark',
@@ -182,27 +193,38 @@ function ImageWatermarkTool() {
 /* ---------- 2. IMAGE FILTERS & BLUR ---------- */
 function ImageFiltersTool() {
   const { trackToolUsage } = useApp();
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const [activeIndex, setActiveIndex] = useState(0);
   const [imgEl, setImgEl] = useState<HTMLImageElement | null>(null);
-  const [brightness, setBrightness] = useState(100);
-  const [contrast, setContrast] = useState(100);
-  const [saturate, setSaturate] = useState(100);
-  const [grayscale, setGrayscale] = useState(0);
-  const [sepia, setSepia] = useState(0);
-  const [blur, setBlur] = useState(0);
+  const [filters, setFilters] = useState<Required<ImageFilterOptions>>({ ...DEFAULT_IMAGE_FILTERS });
+  const [format, setFormat] = useState<OutputImageFormat>('image/png');
+  const [quality, setQuality] = useState(90);
+  const [showOriginal, setShowOriginal] = useState(false);
+  const [busy, setBusy] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
+  const activeFile = files[activeIndex] || files[0] || null;
+
   useEffect(() => {
-    if (!file) {
+    if (!activeFile) {
       setImgEl(null);
       return;
     }
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => setImgEl(img);
-    img.src = url;
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
+    let cancelled = false;
+    loadImageElement(activeFile)
+      .then(({ img, url }) => {
+        if (cancelled) {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        setImgEl(img);
+        URL.revokeObjectURL(url);
+      })
+      .catch(() => setImgEl(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [activeFile]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -212,72 +234,148 @@ function ImageFiltersTool() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.filter = `brightness(${brightness}%) contrast(${contrast}%) saturate(${saturate}%) grayscale(${grayscale}%) sepia(${sepia}%) blur(${blur}px)`;
+    if (showOriginal) {
+      ctx.filter = 'none';
+      ctx.drawImage(imgEl, 0, 0);
+      return;
+    }
+    ctx.filter = buildCanvasFilterString(filters);
     ctx.drawImage(imgEl, 0, 0);
-  }, [imgEl, brightness, contrast, saturate, grayscale, sepia, blur]);
+    ctx.filter = 'none';
+    if (filters.vignette > 0) {
+      applyVignetteOverlay(ctx, canvas.width, canvas.height, filters.vignette);
+    }
+  }, [imgEl, filters, showOriginal]);
 
-  const resetFilters = () => {
-    setBrightness(100);
-    setContrast(100);
-    setSaturate(100);
-    setGrayscale(0);
-    setSepia(0);
-    setBlur(0);
-  };
-
-  const handleDownload = () => {
-    const canvas = canvasRef.current;
-    if (!canvas || !file) return;
-    canvas.toBlob((blob) => {
-      if (!blob) return;
-      const base = file.name.replace(/\.[^.]+$/, '');
-      downloadBlob(blob, `${base}-filtered.png`);
-      trackToolUsage({ toolId: 'image-filters', category: 'image', filesCount: 1, bytesIn: file.size, bytesOut: blob.size });
-    }, 'image/png');
+  const handleDownload = async () => {
+    if (files.length === 0) return;
+    setBusy(true);
+    try {
+      const outputs: Array<{ name: string; blob: Blob; sizeIn: number; sizeOut: number }> = [];
+      for (const f of files) {
+        const res = await processImage(f, {
+          format,
+          quality: quality / 100,
+          filters,
+        });
+        outputs.push({
+          name: `${stripExt(f.name)}-filtered.${res.ext}`,
+          blob: res.blob,
+          sizeIn: f.size,
+          sizeOut: res.outputSize,
+        });
+      }
+      if (outputs.length === 1) {
+        downloadBlob(outputs[0].blob, outputs[0].name);
+      } else {
+        const zip = await zipFiles(outputs.map((o) => ({ name: o.name, blob: o.blob })));
+        downloadBlob(zip, 'filtered-images.zip');
+      }
+      trackToolUsage({
+        toolId: 'image-filters',
+        category: 'image',
+        filesCount: outputs.length,
+        bytesIn: outputs.reduce((s, o) => s + o.sizeIn, 0),
+        bytesOut: outputs.reduce((s, o) => s + o.sizeOut, 0),
+      });
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <div className="space-y-6">
-      <FileUploadZone accept="image/*" onFiles={(files) => setFile(files[0] || null)} label="Upload an image to edit filters" />
-      {imgEl && (
+      <FileUploadZone
+        accept="image/*"
+        multiple
+        onFiles={(incoming) => {
+          setFiles((prev) => [...prev, ...incoming]);
+        }}
+        label={files.length ? 'Add more images to apply these adjustments' : 'Upload one or multiple images to edit'}
+        hint="Adjust brightness, contrast, saturation, blur, hue, sepia, grayscale, or vignette"
+      />
+      {files.length > 0 && imgEl && (
         <div className="space-y-5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
-            {[
-              ['Brightness', brightness, setBrightness, 0, 200, '%'],
-              ['Contrast', contrast, setContrast, 0, 200, '%'],
-              ['Saturation', saturate, setSaturate, 0, 200, '%'],
-              ['Grayscale', grayscale, setGrayscale, 0, 100, '%'],
-              ['Sepia', sepia, setSepia, 0, 100, '%'],
-              ['Blur', blur, setBlur, 0, 25, 'px'],
-            ].map(([label, val, setter, min, max, unit]) => (
-              <label key={label as string}>
-                <span className="flex justify-between font-medium mb-1">
-                  <span>{label as string}</span>
-                  <span className="font-mono text-xs text-[#64748B]">{val as number}{unit as string}</span>
-                </span>
-                <input
-                  type="range"
-                  min={min as number}
-                  max={max as number}
-                  value={val as number}
-                  onChange={(e) => (setter as (n: number) => void)(Number(e.target.value))}
-                  className="w-full accent-blue-600"
-                />
-              </label>
-            ))}
+          {files.length > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E2E8F0] dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-900 px-3 py-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-[#111827] dark:text-white">Previewing:</span>
+                {files.map((f, idx) => (
+                  <button
+                    key={`${f.name}-${idx}`}
+                    type="button"
+                    onClick={() => setActiveIndex(idx)}
+                    className={`rounded px-2 py-1 truncate max-w-[160px] ${
+                      idx === activeIndex
+                        ? 'bg-[var(--brand-accent,#2563EB)] text-white font-semibold'
+                        : 'border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-800'
+                    }`}
+                  >
+                    {f.name} ({formatBytes(f.size)})
+                  </button>
+                ))}
+              </div>
+              <button type="button" onClick={() => { setFiles([]); setActiveIndex(0); }} className="text-rose-600 hover:underline font-medium">
+                Clear all
+              </button>
+            </div>
+          )}
+
+          <div className="rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-900/60 p-4">
+            <PhotoAdjustmentsPanel filters={filters} onChange={setFilters} />
           </div>
 
-          <div className="rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-[#F1F5F9] dark:bg-slate-950 p-4 flex justify-center overflow-auto">
+          <div className="relative rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-[#F1F5F9] dark:bg-slate-950 p-4 flex justify-center overflow-auto">
+            <button
+              type="button"
+              onMouseDown={() => setShowOriginal(true)}
+              onMouseUp={() => setShowOriginal(false)}
+              onMouseLeave={() => setShowOriginal(false)}
+              onClick={() => setShowOriginal((v) => !v)}
+              className="absolute right-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 px-2.5 py-1.5 text-xs font-semibold shadow-xs"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              {showOriginal ? 'Showing Original' : 'Compare Original'}
+            </button>
             <canvas ref={canvasRef} className="max-w-full max-h-[420px] h-auto rounded-lg" />
           </div>
 
-          <div className="flex flex-wrap gap-3">
-            <button type="button" onClick={handleDownload} className="inline-flex items-center gap-2 rounded-lg bg-[var(--brand-accent,#2563EB)] px-5 py-2.5 text-sm font-semibold text-white">
-              <Download className="w-4 h-4" /> Download PNG
-            </button>
-            <button type="button" onClick={resetFilters} className="inline-flex items-center gap-2 rounded-lg border border-[#E2E8F0] dark:border-slate-700 px-4 py-2.5 text-sm font-semibold">
-              <RotateCcw className="w-4 h-4" /> Reset
-            </button>
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              <label>
+                <span className="block font-medium mb-1">Output Format</span>
+                <select value={format} onChange={(e) => setFormat(e.target.value as OutputImageFormat)} className="rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2">
+                  <option value="image/png">PNG</option>
+                  <option value="image/jpeg">JPG</option>
+                  <option value="image/webp">WebP</option>
+                </select>
+              </label>
+              {format !== 'image/png' && (
+                <label className="w-40">
+                  <span className="block font-medium mb-1">Quality ({quality}%)</span>
+                  <input type="range" min={30} max={98} value={quality} onChange={(e) => setQuality(Number(e.target.value))} className="w-full accent-blue-600 mt-2" />
+                </label>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="button"
+                onClick={handleDownload}
+                disabled={busy}
+                className="inline-flex items-center gap-2 rounded-lg bg-[var(--brand-accent,#2563EB)] px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : files.length > 1 ? <FileArchive className="w-4 h-4" /> : <Download className="w-4 h-4" />}
+                {busy ? 'Applying...' : files.length > 1 ? `Download All ${files.length} (ZIP)` : 'Download Filtered Image'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilters({ ...DEFAULT_IMAGE_FILTERS })}
+                className="inline-flex items-center gap-2 rounded-lg border border-[#E2E8F0] dark:border-slate-700 px-4 py-2.5 text-sm font-semibold"
+              >
+                <RotateCcw className="w-4 h-4" /> Reset
+              </button>
+            </div>
           </div>
         </div>
       )}

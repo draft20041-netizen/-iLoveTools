@@ -131,6 +131,7 @@ export function AdSandboxFrame({
       <iframe
         title={title}
         srcDoc={buildAdSrcDoc(code)}
+        loading="lazy"
         sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation"
         referrerPolicy="no-referrer-when-downgrade"
         className="w-full border-0 block"
@@ -159,6 +160,8 @@ export function AdImageBanner({
     <img
       src={safeImg}
       alt={imageAlt || 'Sponsored advertisement'}
+      loading="lazy"
+      decoding="async"
       referrerPolicy="no-referrer"
       className="max-w-full w-auto h-auto mx-auto block object-contain rounded-md"
       style={{ maxHeight: `${Math.max(60, minHeight)}px` }}
@@ -232,17 +235,45 @@ function SingleAdRender({
 }
 
 export function AdUnit({ slotId, className = '' }: AdUnitProps) {
-  const { adConfig } = useApp();
-
-  if (!adConfig.enabled) return null;
+  const { adConfig, pathname } = useApp();
+  const containerRef = useRef<HTMLElement>(null);
+  const trackedKeyRef = useRef<string>('');
 
   const slot = adConfig.slots[slotId];
   const customUnits = (adConfig.customUnits || []).filter(
     (u) => u.enabled && u.placement === slotId && isUnitConfigured(u, adConfig.adsenseClientId)
   );
 
-  const primaryActive = Boolean(slot?.enabled && isUnitConfigured(slot, adConfig.adsenseClientId));
-  const showPrimaryPlaceholder = Boolean(slot?.enabled && !primaryActive && adConfig.showPlaceholders);
+  const primaryActive = Boolean(adConfig.enabled && slot?.enabled && isUnitConfigured(slot, adConfig.adsenseClientId));
+  const showPrimaryPlaceholder = Boolean(adConfig.enabled && slot?.enabled && !primaryActive && adConfig.showPlaceholders);
+  const hasRealAd = adConfig.enabled && (primaryActive || customUnits.length > 0);
+
+  useEffect(() => {
+    if (!hasRealAd || pathname === '/admin') return;
+    const el = containerRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const trackKey = `${slotId}:${pathname}`;
+    if (trackedKeyRef.current === trackKey) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting) && trackedKeyRef.current !== trackKey) {
+          trackedKeyRef.current = trackKey;
+          fetch('/api/track', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ type: 'ad_impression', slotId, path: pathname }),
+          }).catch(() => {});
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.35 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasRealAd, slotId, pathname]);
+
+  if (!adConfig.enabled) return null;
 
   if (!primaryActive && !showPrimaryPlaceholder && customUnits.length === 0) {
     return null;
@@ -250,8 +281,22 @@ export function AdUnit({ slotId, className = '' }: AdUnitProps) {
 
   const isSidebar = slot?.format === 'rectangle';
 
+  const handleAdClick = () => {
+    if (!hasRealAd || pathname === '/admin') return;
+    fetch('/api/track', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'ad_click', slotId, path: pathname }),
+    }).catch(() => {});
+  };
+
   return (
-    <aside className={`w-full space-y-4 ${className}`} aria-label="Advertisements">
+    <aside
+      ref={containerRef}
+      onClickCapture={handleAdClick}
+      className={`w-full space-y-4 ${className}`}
+      aria-label="Advertisements"
+    >
       {primaryActive && slot && (
         <SingleAdRender unit={slot} adsenseClientId={adConfig.adsenseClientId} />
       )}

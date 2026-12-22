@@ -39,6 +39,13 @@ export function SeoHead({ title, description, canonicalPath, noIndex, structured
     if (seoConfig.defaultKeywords) {
       upsertMeta('name', 'keywords', seoConfig.defaultKeywords);
     }
+    const schemas = structuredData
+      ? Array.isArray(structuredData)
+        ? structuredData
+        : [structuredData]
+      : [];
+    const hasArticle = schemas.some((s) => s['@type'] === 'Article');
+    upsertMeta('property', 'og:type', hasArticle ? 'article' : 'website');
     upsertMeta('property', 'og:title', finalTitle);
     upsertMeta('property', 'og:description', finalDesc);
     upsertMeta('property', 'og:url', canonical);
@@ -46,6 +53,7 @@ export function SeoHead({ title, description, canonicalPath, noIndex, structured
     if (seoConfig.siteLocale) {
       upsertMeta('property', 'og:locale', seoConfig.siteLocale);
     }
+    upsertMeta('name', 'twitter:card', seoConfig.ogImageUrl ? 'summary_large_image' : 'summary');
     upsertMeta('name', 'twitter:title', finalTitle);
     upsertMeta('name', 'twitter:description', finalDesc);
     if (seoConfig.twitterHandle) {
@@ -134,12 +142,8 @@ export function SeoHead({ title, description, canonicalPath, noIndex, structured
         },
       });
     }
-    if (structuredData) {
-      if (Array.isArray(structuredData)) {
-        graph.push(...structuredData);
-      } else {
-        graph.push(structuredData);
-      }
+    if (schemas.length > 0) {
+      graph.push(...schemas);
     }
 
     if (graph.length > 0) {
@@ -149,7 +153,7 @@ export function SeoHead({ title, description, canonicalPath, noIndex, structured
       script.textContent = JSON.stringify(graph.length === 1 ? graph[0] : { '@context': 'https://schema.org', '@graph': graph });
       document.head.appendChild(script);
     }
-  }, [title, description, canonicalPath, structuredData, seoConfig, siteConfig]);
+  }, [title, description, canonicalPath, noIndex, structuredData, seoConfig, siteConfig]);
 
   return null;
 }

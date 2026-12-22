@@ -2,6 +2,85 @@ import JSZip from 'jszip';
 
 export type OutputImageFormat = 'image/jpeg' | 'image/png' | 'image/webp' | 'image/avif';
 
+export interface ImageFilterOptions {
+  brightness?: number; // 0 - 200 (100 = normal)
+  contrast?: number; // 0 - 200 (100 = normal)
+  saturate?: number; // 0 - 200 (100 = normal)
+  blur?: number; // 0 - 25 px (0 = normal)
+  grayscale?: number; // 0 - 100 %
+  sepia?: number; // 0 - 100 %
+  hueRotate?: number; // -180 - 180 deg
+  vignette?: number; // 0 - 100 %
+}
+
+export const DEFAULT_IMAGE_FILTERS: Required<ImageFilterOptions> = {
+  brightness: 100,
+  contrast: 100,
+  saturate: 100,
+  blur: 0,
+  grayscale: 0,
+  sepia: 0,
+  hueRotate: 0,
+  vignette: 0,
+};
+
+export function hasActiveImageFilters(filters?: ImageFilterOptions): boolean {
+  if (!filters) return false;
+  return (
+    (filters.brightness ?? 100) !== 100 ||
+    (filters.contrast ?? 100) !== 100 ||
+    (filters.saturate ?? 100) !== 100 ||
+    (filters.blur ?? 0) !== 0 ||
+    (filters.grayscale ?? 0) !== 0 ||
+    (filters.sepia ?? 0) !== 0 ||
+    (filters.hueRotate ?? 0) !== 0 ||
+    (filters.vignette ?? 0) !== 0
+  );
+}
+
+export function buildCanvasFilterString(filters?: ImageFilterOptions): string {
+  if (!filters) return 'none';
+  const parts: string[] = [];
+  const brightness = filters.brightness ?? 100;
+  const contrast = filters.contrast ?? 100;
+  const saturate = filters.saturate ?? 100;
+  const grayscale = filters.grayscale ?? 0;
+  const sepia = filters.sepia ?? 0;
+  const hueRotate = filters.hueRotate ?? 0;
+  const blur = filters.blur ?? 0;
+
+  if (brightness !== 100) parts.push(`brightness(${brightness}%)`);
+  if (contrast !== 100) parts.push(`contrast(${contrast}%)`);
+  if (saturate !== 100) parts.push(`saturate(${saturate}%)`);
+  if (grayscale !== 0) parts.push(`grayscale(${grayscale}%)`);
+  if (sepia !== 0) parts.push(`sepia(${sepia}%)`);
+  if (hueRotate !== 0) parts.push(`hue-rotate(${hueRotate}deg)`);
+  if (blur > 0) parts.push(`blur(${blur}px)`);
+
+  return parts.length ? parts.join(' ') : 'none';
+}
+
+export function applyVignetteOverlay(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  intensity: number
+) {
+  if (intensity <= 0) return;
+  const alpha = Math.min(0.92, Math.max(0, intensity / 100));
+  const cx = width / 2;
+  const cy = height / 2;
+  const outerR = Math.sqrt(cx * cx + cy * cy);
+  const innerR = outerR * 0.35;
+  const grad = ctx.createRadialGradient(cx, cy, innerR, cx, cy, outerR);
+  grad.addColorStop(0, 'rgba(0,0,0,0)');
+  grad.addColorStop(1, `rgba(0,0,0,${alpha.toFixed(3)})`);
+  ctx.save();
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, width, height);
+  ctx.restore();
+}
+
 export interface ProcessedImageResult {
   blob: Blob;
   dataUrl: string;
@@ -69,6 +148,7 @@ export async function processImage(
     flipH?: boolean;
     flipV?: boolean;
     crop?: { x: number; y: number; w: number; h: number };
+    filters?: ImageFilterOptions;
   }
 ): Promise<ProcessedImageResult> {
   const { img, url } = await loadImageElement(file);
@@ -110,8 +190,17 @@ export async function processImage(
     ctx.translate(canvasW / 2, canvasH / 2);
     if (options.rotateDeg) ctx.rotate(rad);
     ctx.scale(options.flipH ? -1 : 1, options.flipV ? -1 : 1);
+    const filterStr = buildCanvasFilterString(options.filters);
+    if (filterStr !== 'none') {
+      ctx.filter = filterStr;
+    }
     ctx.drawImage(img, sx, sy, sw, sh, -targetW / 2, -targetH / 2, targetW, targetH);
     ctx.restore();
+    ctx.filter = 'none';
+
+    if (options.filters?.vignette && options.filters.vignette > 0) {
+      applyVignetteOverlay(ctx, canvasW, canvasH, options.filters.vignette);
+    }
 
     const blob = await canvasToBlob(canvas, format, options.quality ?? 0.82);
     const dataUrl = URL.createObjectURL(blob);

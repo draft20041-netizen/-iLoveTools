@@ -1,8 +1,18 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { DEFAULT_CONTENT_PAGES } from '../data/defaultPages';
+import { DEFAULT_MORE_APPS_CONFIG } from '../data/defaultMoreApps';
 import { TOOLS_CATALOG } from '../data/tools';
-import type { AdConfig, ContentPagesMap, PublicAppConfig, SeoConfig, SiteConfig, ToolDefinition, ToolOverride } from '../types';
+import type {
+  AdConfig,
+  ContentPagesMap,
+  MoreAppsConfig,
+  PublicAppConfig,
+  SeoConfig,
+  SiteConfig,
+  ToolDefinition,
+  ToolOverride,
+} from '../types';
 
 const DEFAULT_SITE_CONFIG: SiteConfig = {
   brandName: 'iLoveTools',
@@ -42,14 +52,20 @@ const DEFAULT_SEO_CONFIG: SeoConfig = {
   googleVerification: '',
   bingVerification: '',
   yandexVerification: '',
+  ga4MeasurementId: '',
+  indexNowKey: '',
+  redirects: [],
   robotsTxt: '',
   sitemapToolPaths: [],
+  sitemapEntries: {},
 };
 
 const DEFAULT_AD_CONFIG: AdConfig = {
   enabled: true,
   adsenseClientId: '',
   showPlaceholders: true,
+  estimatedEcpm: 2.5,
+  consentModeEnabled: true,
   slots: {
     home_banner: { id: 'home_banner', name: 'Homepage Banner', enabled: true, type: 'adsense', adSlotId: '', customCode: '', imageUrl: '', linkUrl: '', imageAlt: '', format: 'horizontal', minHeight: 90, note: '' },
     tool_top: { id: 'tool_top', name: 'Tool Page Top Banner', enabled: true, type: 'adsense', adSlotId: '', customCode: '', imageUrl: '', linkUrl: '', imageAlt: '', format: 'horizontal', minHeight: 90, note: '' },
@@ -84,6 +100,7 @@ interface AppContextValue {
   siteConfig: SiteConfig;
   seoConfig: SeoConfig;
   adConfig: AdConfig;
+  moreAppsConfig: MoreAppsConfig;
   toolOverrides: Record<string, ToolOverride>;
   pages: ContentPagesMap;
   tools: EffectiveTool[];
@@ -107,6 +124,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [siteConfig, setSiteConfig] = useState<SiteConfig>(DEFAULT_SITE_CONFIG);
   const [seoConfig, setSeoConfig] = useState<SeoConfig>(DEFAULT_SEO_CONFIG);
   const [adConfig, setAdConfig] = useState<AdConfig>(DEFAULT_AD_CONFIG);
+  const [moreAppsConfig, setMoreAppsConfig] = useState<MoreAppsConfig>(DEFAULT_MORE_APPS_CONFIG);
   const [toolOverrides, setToolOverrides] = useState<Record<string, ToolOverride>>({});
   const [pages, setPages] = useState<ContentPagesMap>(DEFAULT_CONTENT_PAGES);
   const [configLoaded, setConfigLoaded] = useState(false);
@@ -157,6 +175,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
           customUnits: Array.isArray(data.adConfig.customUnits) ? data.adConfig.customUnits : [],
         });
       }
+      if (data.moreAppsConfig) {
+        setMoreAppsConfig({
+          ...DEFAULT_MORE_APPS_CONFIG,
+          ...data.moreAppsConfig,
+          items: Array.isArray(data.moreAppsConfig.items)
+            ? [...data.moreAppsConfig.items].sort((a, b) => a.position - b.position)
+            : DEFAULT_MORE_APPS_CONFIG.items,
+        });
+      }
       if (data.toolOverrides) {
         setToolOverrides(data.toolOverrides);
       }
@@ -188,6 +215,86 @@ export function AppProvider({ children }: { children: ReactNode }) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ type: 'visit' }),
     }).catch(() => {});
+  }, []);
+
+  // Track individual page views (excluding /admin)
+  const lastTrackedPathRef = useRef<string>('');
+  useEffect(() => {
+    if (!pathname || pathname === '/admin' || lastTrackedPathRef.current === pathname) return;
+    lastTrackedPathRef.current = pathname;
+    const width = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const device = width < 640 ? 'Mobile' : width < 1024 ? 'Tablet' : 'Desktop';
+    let referrer = 'Direct';
+    try {
+      if (document.referrer) {
+        const refUrl = new URL(document.referrer);
+        if (refUrl.origin !== window.location.origin) {
+          referrer = refUrl.hostname;
+        } else {
+          referrer = 'Internal';
+        }
+      }
+    } catch {
+      referrer = 'Direct';
+    }
+    fetch('/api/track', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'pageview', path: pathname, device, referrer }),
+    }).catch(() => {});
+  }, [pathname]);
+
+  // Capture unexpected runtime JS errors for the admin Bug Finder log
+  useEffect(() => {
+    const sent = new Set<string>();
+    const sendError = (message: string, stack?: string) => {
+      const cleanMsg = String(message || 'Unknown client error').slice(0, 300);
+      if (sent.has(cleanMsg) || sent.size >= 10) return;
+      // Ignore noisy external browser extension errors & Vite disabled-HMR WebSocket noise
+      if (
+        cleanMsg.includes('chrome-extension://') ||
+        cleanMsg.includes('moz-extension://') ||
+        cleanMsg.includes('WebSocket closed without opened') ||
+        (stack &&
+          (stack.includes('chrome-extension://') ||
+            stack.includes('moz-extension://') ||
+            stack.includes('/@vite/client')))
+      ) {
+        return;
+      }
+      sent.add(cleanMsg);
+      fetch('/api/client-error', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: cleanMsg,
+          path: window.location.pathname || '/',
+          stack: stack ? String(stack).slice(0, 800) : '',
+        }),
+      }).catch(() => {});
+    };
+
+    const onError = (ev: ErrorEvent) => {
+      if (
+        ev.filename &&
+        (ev.filename.startsWith('chrome-extension://') || ev.filename.startsWith('moz-extension://'))
+      ) {
+        return;
+      }
+      sendError(ev.message, ev.error instanceof Error ? ev.error.stack : undefined);
+    };
+    const onRejection = (ev: PromiseRejectionEvent) => {
+      const reason = ev.reason;
+      const msg = reason instanceof Error ? reason.message : String(reason || 'Unhandled promise rejection');
+      const stack = reason instanceof Error ? reason.stack : undefined;
+      sendError(msg, stack);
+    };
+    window.addEventListener('error', onError);
+    window.addEventListener('unhandledrejection', onRejection);
+    return () => {
+      window.removeEventListener('error', onError);
+      window.removeEventListener('unhandledrejection', onRejection);
+    };
   }, []);
 
   // Apply theme class cleanly to <html>
@@ -287,6 +394,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     siteConfig,
     seoConfig,
     adConfig,
+    moreAppsConfig,
     toolOverrides,
     pages,
     tools,

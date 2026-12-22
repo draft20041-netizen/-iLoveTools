@@ -13,6 +13,7 @@ import {
   Download,
 } from 'lucide-react';
 import { AdUnit } from '../components/AdUnit';
+import { MoreAppsCarousel } from '../components/MoreAppsCarousel';
 import { SeoHead } from '../components/SeoHead';
 import { ToolCard } from '../components/ToolCard';
 import { useApp } from '../context/AppContext';
@@ -117,20 +118,20 @@ export function HomePage() {
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(37,99,235,0.08),transparent_65%)] dark:bg-[radial-gradient(ellipse_at_top,rgba(37,99,235,0.18),transparent_60%)]"
         />
-        <div className="relative mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8 pt-14 pb-16 sm:pt-20 sm:pb-20 text-center">
+        <div className="relative mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8 pt-10 pb-11 sm:pt-12 sm:pb-12 text-center">
           <p className="text-xs font-semibold tracking-wider text-[var(--brand-accent,#2563EB)] uppercase">
             {siteConfig.heroBadge}
           </p>
-          <h1 className="mx-auto mt-3 max-w-3xl font-display text-4xl sm:text-5xl lg:text-[56px] font-bold tracking-tight text-[#111827] dark:text-white leading-[1.08] text-balance">
+          <h1 className="mx-auto mt-2.5 max-w-3xl font-display text-4xl sm:text-5xl lg:text-[54px] font-bold tracking-tight text-[#111827] dark:text-white leading-[1.08] text-balance">
             {siteConfig.heroTitle}
           </h1>
-          <p className="mx-auto mt-5 max-w-2xl text-base sm:text-lg text-[#64748B] dark:text-slate-400 leading-relaxed">
+          <p className="mx-auto mt-4 max-w-2xl text-base sm:text-lg text-[#64748B] dark:text-slate-400 leading-relaxed">
             {siteConfig.heroSubtitle}
           </p>
 
           {/* Hero Search */}
-          <div className="relative mx-auto mt-8 max-w-xl">
-            <div className="flex items-center gap-3 rounded-xl border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-3 shadow-sm focus-within:border-[var(--brand-accent,#2563EB)] focus-within:ring-2 focus-within:ring-blue-500/20">
+          <div className="relative mx-auto mt-6 max-w-xl">
+            <div className="flex items-center gap-3 rounded-xl border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-2.5 shadow-sm focus-within:border-[var(--brand-accent,#2563EB)] focus-within:ring-2 focus-within:ring-blue-500/20">
               <Search className="w-5 h-5 text-[#64748B] dark:text-slate-400 shrink-0" />
               <input
                 type="text"
@@ -172,7 +173,7 @@ export function HomePage() {
           </div>
 
           {/* Popular quick suggestions */}
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-xs text-[#64748B] dark:text-slate-400">
+          <div className="mt-3.5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-xs text-[#64748B] dark:text-slate-400">
             <span>Popular:</span>
             {[
               ['Merge PDF', '/pdf/merge-pdf'],
@@ -195,16 +196,16 @@ export function HomePage() {
 
       <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
         {/* Ad Banner below Hero */}
-        <AdUnit slotId="home_banner" className="mt-8" />
+        <AdUnit slotId="home_banner" className="mt-6" />
 
         {/* Section 2: Popular Tools with interactive filter bar */}
-        <section className="pt-14">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+        <section className="pt-10">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-4">
             <div>
               <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#111827] dark:text-white">
                 Popular Tools
               </h2>
-              <p className="mt-1.5 text-sm sm:text-base text-[#64748B] dark:text-slate-400">
+              <p className="mt-1 text-sm sm:text-base text-[#64748B] dark:text-slate-400">
                 Get started with our most-used online tools.
               </p>
             </div>
@@ -240,13 +241,13 @@ export function HomePage() {
         </section>
 
         {/* Section 3: PDF Tools */}
-        <section className="pt-16">
-          <div className="flex items-end justify-between gap-4 mb-6">
+        <section className="pt-10">
+          <div className="flex items-end justify-between gap-4 mb-4">
             <div>
               <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#111827] dark:text-white">
                 PDF Tools
               </h2>
-              <p className="mt-1.5 text-sm sm:text-base text-[#64748B] dark:text-slate-400">
+              <p className="mt-1 text-sm sm:text-base text-[#64748B] dark:text-slate-400">
                 Everything you need to manage PDF documents.
               </p>
             </div>
@@ -266,16 +267,16 @@ export function HomePage() {
         </section>
 
         {/* Mobile inline ad between major sections */}
-        <AdUnit slotId="mobile_inline" className="mt-12 md:hidden" />
+        <AdUnit slotId="mobile_inline" className="mt-8 md:hidden" />
 
         {/* Section 4: Image Tools */}
-        <section className="pt-16">
-          <div className="flex items-end justify-between gap-4 mb-6">
+        <section className="pt-10">
+          <div className="flex items-end justify-between gap-4 mb-4">
             <div>
               <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#111827] dark:text-white">
                 Image Tools
               </h2>
-              <p className="mt-1.5 text-sm sm:text-base text-[#64748B] dark:text-slate-400">
+              <p className="mt-1 text-sm sm:text-base text-[#64748B] dark:text-slate-400">
                 Optimize, resize, and convert images with ease.
               </p>
             </div>
@@ -295,13 +296,13 @@ export function HomePage() {
         </section>
 
         {/* Section 5: Other Useful Tools */}
-        <section className="pt-16">
-          <div className="flex items-end justify-between gap-4 mb-6">
+        <section className="pt-10">
+          <div className="flex items-end justify-between gap-4 mb-4">
             <div>
               <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#111827] dark:text-white">
                 More Useful Tools
               </h2>
-              <p className="mt-1.5 text-sm sm:text-base text-[#64748B] dark:text-slate-400">
+              <p className="mt-1 text-sm sm:text-base text-[#64748B] dark:text-slate-400">
                 QR codes, URL utilities, text editors, developer helpers, and calculators.
               </p>
             </div>
@@ -320,17 +321,20 @@ export function HomePage() {
           </div>
         </section>
 
+        {/* Section 5B: Our More Apps & Tools (Auto-Scrolling Showcase) */}
+        <MoreAppsCarousel />
+
         {/* Section 6: Why Choose */}
-        <section className="pt-20">
-          <div className="text-center max-w-2xl mx-auto mb-10">
+        <section className="pt-12">
+          <div className="text-center max-w-2xl mx-auto mb-6">
             <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#111827] dark:text-white">
               Why choose {siteConfig.brandName}?
             </h2>
-            <p className="mt-2 text-sm sm:text-base text-[#64748B] dark:text-slate-400">
+            <p className="mt-1.5 text-sm sm:text-base text-[#64748B] dark:text-slate-400">
               Built by {siteConfig.parentBrand} to keep everyday digital tasks fast, open, and private.
             </p>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {[
               { icon: HeartHandshake, title: 'Always Free', desc: 'Use our online tools without subscriptions, paywalls, or payment details.' },
               { icon: Sparkles, title: 'Easy to Use', desc: 'Clean, distraction-free interfaces designed for everyone on desktop and mobile.' },
@@ -339,12 +343,12 @@ export function HomePage() {
             ].map((item) => {
               const Icon = item.icon;
               return (
-                <div key={item.title} className="rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-6">
+                <div key={item.title} className="rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
                   <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-[var(--brand-accent,#2563EB)] dark:bg-blue-950/60 dark:text-blue-400">
                     <Icon className="w-5 h-5" />
                   </span>
-                  <h3 className="mt-4 font-display text-base font-semibold text-[#111827] dark:text-white">{item.title}</h3>
-                  <p className="mt-1.5 text-sm text-[#64748B] dark:text-slate-400 leading-relaxed">{item.desc}</p>
+                  <h3 className="mt-3 font-display text-base font-semibold text-[#111827] dark:text-white">{item.title}</h3>
+                  <p className="mt-1 text-sm text-[#64748B] dark:text-slate-400 leading-relaxed">{item.desc}</p>
                 </div>
               );
             })}
@@ -352,12 +356,12 @@ export function HomePage() {
         </section>
 
         {/* Section 7: How It Works */}
-        <section className="pt-20">
-          <div className="rounded-2xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-8 sm:p-10">
+        <section className="pt-12">
+          <div className="rounded-2xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-7">
             <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#111827] dark:text-white text-center">
               How it works
             </h2>
-            <div className="mt-10 grid grid-cols-1 md:grid-cols-3 gap-8">
+            <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-6">
               {[
                 { num: '01.', icon: Layers, title: 'Choose a tool', desc: 'Browse categories or press Ctrl+K to jump straight to any PDF, image, QR, or developer utility.' },
                 { num: '02.', icon: UploadCloud, title: 'Upload or enter content', desc: 'Drag and drop your files or paste text, URLs, or code with zero signup required.' },
@@ -372,8 +376,8 @@ export function HomePage() {
                       </span>
                       <span className="font-mono text-xs font-semibold text-[#64748B] dark:text-slate-400">{step.num}</span>
                     </div>
-                    <h3 className="mt-4 font-display text-lg font-semibold text-[#111827] dark:text-white">{step.title}</h3>
-                    <p className="mt-1.5 text-sm text-[#64748B] dark:text-slate-400 leading-relaxed">{step.desc}</p>
+                    <h3 className="mt-3 font-display text-lg font-semibold text-[#111827] dark:text-white">{step.title}</h3>
+                    <p className="mt-1 text-sm text-[#64748B] dark:text-slate-400 leading-relaxed">{step.desc}</p>
                   </div>
                 );
               })}
@@ -382,11 +386,11 @@ export function HomePage() {
         </section>
 
         {/* Section 8: FAQ */}
-        <section className="pt-20 pb-8 max-w-3xl mx-auto">
+        <section className="pt-12 max-w-3xl mx-auto">
           <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#111827] dark:text-white text-center">
             Frequently asked questions
           </h2>
-          <div className="mt-8 divide-y divide-[#E2E8F0] dark:divide-slate-800 rounded-2xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+          <div className="mt-5 divide-y divide-[#E2E8F0] dark:divide-slate-800 rounded-2xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
             {HOME_FAQS.map((item, idx) => {
               const isOpen = openFaq === idx;
               return (
@@ -394,14 +398,14 @@ export function HomePage() {
                   <button
                     type="button"
                     onClick={() => setOpenFaq(isOpen ? null : idx)}
-                    className="flex w-full items-center justify-between gap-4 px-6 py-4 text-left text-sm sm:text-base font-semibold text-[#111827] dark:text-white hover:bg-[#F8FAFC] dark:hover:bg-slate-800/50 transition-colors"
+                    className="flex w-full items-center justify-between gap-4 px-5 py-3.5 text-left text-sm sm:text-base font-semibold text-[#111827] dark:text-white hover:bg-[#F8FAFC] dark:hover:bg-slate-800/50 transition-colors"
                     aria-expanded={isOpen}
                   >
                     <span>{item.q}</span>
                     <ChevronDown className={`w-4 h-4 shrink-0 text-[#64748B] transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                   </button>
                   {isOpen && (
-                    <div className="px-6 pb-5 text-sm text-[#64748B] dark:text-slate-400 leading-relaxed">
+                    <div className="px-5 pb-4 text-sm text-[#64748B] dark:text-slate-400 leading-relaxed">
                       {item.a}
                     </div>
                   )}
@@ -412,13 +416,13 @@ export function HomePage() {
         </section>
 
         {/* Section 9: Brief About & Contact Summary on Landing Page */}
-        <section className="pt-14 pb-8 grid grid-cols-1 md:grid-cols-2 gap-5">
-          <div className="rounded-2xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-7 flex flex-col justify-between gap-4">
+        <section className="pt-10 pb-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="rounded-2xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 flex flex-col justify-between gap-3">
             <div>
               <h2 className="font-display text-xl font-bold tracking-tight text-[#111827] dark:text-white">
                 About {siteConfig.brandName}
               </h2>
-              <p className="mt-2.5 text-sm text-[#64748B] dark:text-slate-400 leading-relaxed">
+              <p className="mt-2 text-sm text-[#64748B] dark:text-slate-400 leading-relaxed">
                 {siteConfig.brandName} is a free online utility platform built by {siteConfig.parentBrand} to keep essential PDF, image, QR, URL, text, and developer tools fast, open, and local-first—without mandatory signups or subscriptions.
               </p>
             </div>
@@ -431,12 +435,12 @@ export function HomePage() {
             </button>
           </div>
 
-          <div className="rounded-2xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-7 flex flex-col justify-between gap-4">
+          <div className="rounded-2xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 flex flex-col justify-between gap-3">
             <div>
               <h2 className="font-display text-xl font-bold tracking-tight text-[#111827] dark:text-white">
                 Contact Us
               </h2>
-              <p className="mt-2.5 text-sm text-[#64748B] dark:text-slate-400 leading-relaxed">
+              <p className="mt-2 text-sm text-[#64748B] dark:text-slate-400 leading-relaxed">
                 Have feedback, spotted an issue, or want to request a new free tool? Reach out to our team directly and we will be glad to help.
               </p>
             </div>

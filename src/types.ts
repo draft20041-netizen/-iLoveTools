@@ -46,6 +46,31 @@ export interface SiteConfig {
   maintenanceMessage: string;
 }
 
+export interface SeoRedirect {
+  from: string;
+  to: string;
+  code: 301 | 302;
+}
+
+export type SitemapChangeFreq =
+  | 'always'
+  | 'hourly'
+  | 'daily'
+  | 'weekly'
+  | 'monthly'
+  | 'yearly'
+  | 'never';
+
+export interface SitemapEntryMeta {
+  path: string;
+  label: string;
+  type: 'landing' | 'tool' | 'guide' | 'page';
+  lastmod: string;
+  priority: number;
+  changefreq: SitemapChangeFreq;
+  included: boolean;
+}
+
 export interface SeoConfig {
   titleTemplate: string;
   defaultTitle: string;
@@ -61,8 +86,12 @@ export interface SeoConfig {
   googleVerification: string;
   bingVerification: string;
   yandexVerification: string;
+  ga4MeasurementId: string;
+  indexNowKey: string;
+  redirects: SeoRedirect[];
   robotsTxt: string;
   sitemapToolPaths: string[];
+  sitemapEntries?: Record<string, SitemapEntryMeta>;
 }
 
 export interface SeoAiQuickWin {
@@ -119,6 +148,8 @@ export interface AdConfig {
   enabled: boolean;
   adsenseClientId: string;
   showPlaceholders: boolean;
+  estimatedEcpm: number;
+  consentModeEnabled: boolean;
   slots: Record<string, AdSlotConfig>;
   customUnits: CustomAdUnit[];
 }
@@ -144,6 +175,24 @@ export interface ShortLink {
   provider?: 'isgd' | 'tinyurl' | 'vgd' | 'local';
   externalUrl?: string;
   shortUrl?: string;
+}
+
+export interface MoreAppItem {
+  id: string;
+  name: string;
+  iconUrl: string;
+  linkUrl: string;
+  position: number;
+  enabled: boolean;
+}
+
+export interface MoreAppsConfig {
+  enabled: boolean;
+  title: string;
+  subtitle: string;
+  autoScrollSeconds: number;
+  showNames: boolean;
+  items: MoreAppItem[];
 }
 
 export interface ToolStat {
@@ -172,6 +221,13 @@ export interface RecentEvent {
   status: 'ok' | 'error';
 }
 
+export interface DailyAdStat {
+  impressions: number;
+  clicks: number;
+  pageViews: number;
+  sessions: number;
+}
+
 export interface AdminStats {
   totalVisits: number;
   totalRuns: number;
@@ -181,6 +237,13 @@ export interface AdminStats {
   daily: Record<string, DailyStat>;
   toolRuns: Record<string, ToolStat>;
   recentEvents: RecentEvent[];
+  pageViews?: Record<string, number>;
+  deviceStats?: Record<string, number>;
+  countryStats?: Record<string, number>;
+  referrerStats?: Record<string, number>;
+  dailyAds?: Record<string, DailyAdStat>;
+  adImpressionsBySlot?: Record<string, number>;
+  adClicksBySlot?: Record<string, number>;
 }
 
 export type ContentPageKey = 'about' | 'privacy' | 'terms' | 'cookies';
@@ -198,6 +261,94 @@ export interface PublicAppConfig {
   siteConfig: SiteConfig;
   seoConfig: SeoConfig;
   adConfig: AdConfig;
+  moreAppsConfig?: MoreAppsConfig;
   toolOverrides: Record<string, ToolOverride>;
   pages: ContentPagesMap;
 }
+
+export type QaSeverity = 'critical' | 'high' | 'medium' | 'low';
+export type QaCategory = 'seo' | 'links' | 'performance' | 'security' | 'runtime' | 'a11y' | 'backup';
+
+export interface QaIssue {
+  id: string;
+  category: QaCategory;
+  severity: QaSeverity;
+  title: string;
+  detail: string;
+  target: string;
+  autoFixable: boolean;
+  fixActionId?: string;
+  fixLabel?: string;
+  manualReason?: string;
+}
+
+export interface QaRouteProbe {
+  path: string;
+  status: number;
+  latencyMs: number;
+  hasTitle: boolean;
+  hasDescription: boolean;
+  hasCanonical: boolean;
+  hasH1?: boolean;
+}
+
+export interface QaScanReport {
+  id: string;
+  scannedAt: string;
+  durationMs: number;
+  score: number;
+  summary: {
+    critical: number;
+    high: number;
+    medium: number;
+    low: number;
+    passedChecks: number;
+    totalChecks: number;
+  };
+  issues: QaIssue[];
+  routeProbes: QaRouteProbe[];
+  bundleStats: {
+    jsFiles: number;
+    cssFiles: number;
+    totalBundleKb: number;
+    largestAssetName: string;
+    largestAssetKb: number;
+  };
+  securityPosture: {
+    adminPasscodeCustom: boolean;
+    helmetHeadersActive: boolean;
+    robotsBlocksAdmin: boolean;
+    rateLimitingActive: boolean;
+    ga4ApiConfigured: boolean;
+    adsenseApiConfigured: boolean;
+  };
+  lastBackupAt: string | null;
+}
+
+export interface QaFixRecord {
+  id: string;
+  appliedAt: string;
+  issueId: string;
+  actionId: string;
+  description: string;
+  rolledBackAt?: string | null;
+}
+
+export interface ErrorLogEntry {
+  id: string;
+  timestamp: string;
+  source: 'client' | 'server' | 'monitor';
+  level: 'error' | 'warn';
+  message: string;
+  path: string;
+  stack?: string;
+}
+
+export interface QaState {
+  lastScan: QaScanReport | null;
+  errorLogs: ErrorLogEntry[];
+  fixHistory: QaFixRecord[];
+  lastBackupAt: string | null;
+  monitorHistory: Array<{ checkedAt: string; healthy: boolean; score: number; issuesCount: number }>;
+}
+

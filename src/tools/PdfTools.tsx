@@ -35,6 +35,9 @@ import {
   updatePdfMetadata,
 } from '../utils/pdfUtils';
 import type { PdfMetadataInfo, PdfThumbnail, RenderedPdfImage } from '../utils/pdfUtils';
+import { zipFiles } from '../utils/imageUtils';
+import { BatchWatermarkPdfTool } from './BatchWatermarkPdfTool';
+import { BatchPdfMetadataTool } from './BatchPdfMetadataTool';
 
 function ResultBox({
   title,
@@ -239,79 +242,251 @@ function MergePdfTool() {
   );
 }
 
-// 2. Compress PDF
+// 2. Compress PDF (Single & Batch)
+interface CompressedPdfItem {
+  id: string;
+  file: File;
+  blob?: Blob;
+  method?: string;
+  originalSize: number;
+  outputSize?: number;
+  error?: string;
+}
+
 function CompressPdfTool() {
   const { trackToolUsage } = useApp();
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
   const [level, setLevel] = useState<'low' | 'recommended' | 'high'>('recommended');
   const [progress, setProgress] = useState(0);
+  const [currentLabel, setCurrentLabel] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [result, setResult] = useState<{ blob: Blob; method: string; originalSize: number; outputSize: number } | null>(null);
+  const [results, setResults] = useState<CompressedPdfItem[]>([]);
 
   const handleCompress = async () => {
-    if (!file) return;
+    if (files.length === 0) return;
     setBusy(true);
     setProgress(0);
     setError('');
+    setResults([]);
+    const out: CompressedPdfItem[] = [];
+    let totalIn = 0;
+    let totalOut = 0;
+
     try {
-      const res = await compressPdf(file, level, setProgress);
-      setResult(res);
-      trackToolUsage({
-        toolId: 'compress-pdf',
-        category: 'pdf',
-        filesCount: 1,
-        bytesIn: res.originalSize,
-        bytesOut: res.outputSize,
-      });
+      for (let i = 0; i < files.length; i++) {
+        const f = files[i];
+        setCurrentLabel(`${i + 1}/${files.length}: ${f.name}`);
+        try {
+          const res = await compressPdf(f, level, (pct) => {
+            const overall = Math.round(((i + pct / 100) / files.length) * 100);
+            setProgress(overall);
+          });
+          out.push({
+            id: `${f.name}-${i}`,
+            file: f,
+            blob: res.blob,
+            method: res.method,
+            originalSize: res.originalSize,
+            outputSize: res.outputSize,
+          });
+          totalIn += res.originalSize;
+          totalOut += res.outputSize;
+        } catch (err) {
+          out.push({
+            id: `${f.name}-${i}`,
+            file: f,
+            originalSize: f.size,
+            error: err instanceof Error ? err.message : 'Compression failed.',
+          });
+        }
+        setResults([...out]);
+      }
+
+      const succeeded = out.filter((item) => Boolean(item.blob)).length;
+      if (succeeded > 0) {
+        trackToolUsage({
+          toolId: 'compress-pdf',
+          category: 'pdf',
+          filesCount: succeeded,
+          bytesIn: totalIn,
+          bytesOut: totalOut,
+        });
+      }
+      setProgress(100);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to compress PDF.');
+      setError(err instanceof Error ? err.message : 'Unable to compress PDFs.');
     } finally {
       setBusy(false);
+      setCurrentLabel('');
     }
   };
 
-  if (result && file) {
+  const completed = results.filter((r) => Boolean(r.blob));
+  const totalIn = completed.reduce((s, r) => s + r.originalSize, 0);
+  const totalOut = completed.reduce((s, r) => s + (r.outputSize || 0), 0);
+  const totalSaved = calcReductionPercent(totalIn, totalOut);
+
+  const handleDownloadAll = async () => {
+    if (completed.length === 0) return;
+    if (completed.length === 1 && completed[0].blob) {
+      downloadBlob(completed[0].blob, `${stripExt(completed[0].file.name)}_compressed.pdf`);
+      return;
+    }
+    const zip = await zipFiles(
+      completed.map((item) => ({
+        name: `${stripExt(item.file.name)}_compressed.pdf`,
+        blob: item.blob!,
+      }))
+    );
+    downloadBlob(zip, 'compressed-pdfs.zip');
+  };
+
+  if (results.length > 0 && !busy) {
+    if (results.length === 1 && results[0].blob) {
+      const single = results[0];
+      return (
+        <ResultBox
+          title="PDF compression complete"
+          note={single.method}
+          originalSize={single.originalSize}
+          outputSize={single.outputSize}
+          downloadLabel="Download Compressed PDF"
+          onDownload={() => downloadBlob(single.blob!, `${stripExt(single.file.name)}_compressed.pdf`)}
+          onReset={() => {
+            setFiles([]);
+            setResults([]);
+            setProgress(0);
+          }}
+        />
+      );
+    }
+
     return (
-      <ResultBox
-        title="PDF compression complete"
-        note={result.method}
-        originalSize={result.originalSize}
-        outputSize={result.outputSize}
-        downloadLabel="Download Compressed PDF"
-        onDownload={() => downloadBlob(result.blob, `${stripExt(file.name)}_compressed.pdf`)}
-        onReset={() => {
-          setFile(null);
-          setResult(null);
-          setProgress(0);
-        }}
-      />
+      <div className="space-y-5">
+        <div className="rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/30 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <CheckCircle2 className="w-6 h-6 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+            <div>
+              <h3 className="font-display text-base font-bold text-[#111827] dark:text-white">
+                Compressed {completed.length} of {results.length} PDFs
+              </h3>
+              <p className="text-xs text-[#475569] dark:text-slate-300 tabular-nums mt-0.5">
+                {formatBytes(totalIn)} → {formatBytes(totalOut)}{' '}
+                {totalSaved > 0 && (
+                  <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                    (Saved {totalSaved}%)
+                  </span>
+                )}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {completed.length > 0 && (
+              <button
+                type="button"
+                onClick={handleDownloadAll}
+                className="inline-flex items-center gap-2 rounded-lg bg-[var(--brand-accent,#2563EB)] px-4 py-2.5 text-xs font-semibold text-white hover:opacity-95"
+              >
+                <FileArchive className="w-4 h-4" /> Download All as ZIP
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setFiles([]);
+                setResults([]);
+                setProgress(0);
+              }}
+              className="rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-xs font-semibold"
+            >
+              Compress More
+            </button>
+          </div>
+        </div>
+
+        <div className="divide-y divide-[#E2E8F0] dark:divide-slate-800 rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+          {results.map((item) => {
+            const pct = item.outputSize !== undefined ? calcReductionPercent(item.originalSize, item.outputSize) : 0;
+            return (
+              <div key={item.id} className="p-4 flex flex-wrap items-center justify-between gap-3 text-sm">
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-[#111827] dark:text-white truncate">{item.file.name}</p>
+                  {item.error ? (
+                    <p className="text-xs text-rose-600 dark:text-rose-400 mt-0.5">{item.error}</p>
+                  ) : (
+                    <p className="text-xs text-[#64748B] dark:text-slate-400 tabular-nums mt-0.5">
+                      {formatBytes(item.originalSize)} → {formatBytes(item.outputSize || 0)}
+                      {pct > 0 && <span className="ml-1.5 font-semibold text-emerald-600 dark:text-emerald-400">(-{pct}%)</span>}
+                      {item.method && <span className="ml-2 hidden sm:inline">· {item.method}</span>}
+                    </p>
+                  )}
+                </div>
+                {item.blob && (
+                  <button
+                    type="button"
+                    onClick={() => downloadBlob(item.blob!, `${stripExt(item.file.name)}_compressed.pdf`)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] dark:border-slate-700 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800"
+                  >
+                    <Download className="w-3.5 h-3.5" /> Save
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
     );
   }
 
   return (
     <div className="space-y-6">
-      {!file ? (
-        <FileUploadZone
-          accept="application/pdf,.pdf"
-          label="Upload a PDF to compress"
-          hint="Displays exact original and compressed file sizes before you download"
-          onFiles={([f]) => {
-            setFile(f);
-            setError('');
-          }}
-        />
-      ) : (
+      <FileUploadZone
+        accept="application/pdf,.pdf"
+        multiple
+        label={files.length ? 'Add more PDFs to batch compress' : 'Upload one or multiple PDFs to compress'}
+        hint="Compress multiple PDFs simultaneously and download individually or as a ZIP"
+        onFiles={(incoming) => {
+          setFiles((prev) => [...prev, ...incoming]);
+          setError('');
+        }}
+      />
+
+      {files.length > 0 && (
         <>
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-800/50 p-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <FileText className="w-6 h-6 text-rose-500 shrink-0" />
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-[#111827] dark:text-white truncate">{file.name}</p>
-                <p className="text-xs text-[#64748B] dark:text-slate-400 tabular-nums">Original size: {formatBytes(file.size)}</p>
-              </div>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-[#475569] dark:text-slate-300">
+                Queued files ({files.length}) · {formatBytes(files.reduce((s, f) => s + f.size, 0))} total
+              </span>
+              <button
+                type="button"
+                onClick={() => setFiles([])}
+                className="font-medium text-slate-500 hover:text-rose-600"
+              >
+                Clear all
+              </button>
             </div>
-            <button type="button" onClick={() => setFile(null)} className="text-xs font-medium text-slate-500 hover:text-rose-600">Change</button>
+            <div className="max-h-52 overflow-y-auto divide-y divide-[#E2E8F0] dark:divide-slate-800 rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-800/40">
+              {files.map((f, idx) => (
+                <div key={`${f.name}-${idx}`} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <FileText className="w-4 h-4 text-rose-500 shrink-0" />
+                    <span className="text-xs font-medium text-[#111827] dark:text-white truncate">{f.name}</span>
+                    <span className="text-[11px] text-[#64748B] shrink-0 tabular-nums">{formatBytes(f.size)}</span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setFiles((prev) => prev.filter((_, i) => i !== idx))}
+                    className="text-slate-400 hover:text-rose-600 disabled:opacity-40"
+                    aria-label={`Remove ${f.name}`}
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -338,8 +513,8 @@ function CompressPdfTool() {
 
           {busy && (
             <div className="space-y-1.5">
-              <div className="flex justify-between text-xs text-[#64748B] dark:text-slate-400 tabular-nums">
-                <span>Optimizing pages...</span>
+              <div className="flex justify-between gap-2 text-xs text-[#64748B] dark:text-slate-400 tabular-nums">
+                <span className="truncate">Optimizing {currentLabel || 'PDFs...'}</span>
                 <span>{progress}%</span>
               </div>
               <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
@@ -357,7 +532,11 @@ function CompressPdfTool() {
             className="inline-flex items-center gap-2 rounded-lg bg-[var(--brand-accent,#2563EB)] px-6 py-3 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-50"
           >
             {busy && <Loader2 className="w-4 h-4 animate-spin" />}
-            {busy ? 'Compressing...' : 'Compress PDF'}
+            {busy
+              ? `Compressing (${progress}%)...`
+              : files.length === 1
+                ? 'Compress PDF'
+                : `Compress ${files.length} PDFs`}
           </button>
         </>
       )}
@@ -547,7 +726,7 @@ function SplitExtractDeleteTool({ mode }: { mode: 'split' | 'extract' | 'delete'
                         : 'border-[#E2E8F0] dark:border-slate-700 hover:border-slate-400'
                     }`}
                   >
-                    <img src={t.dataUrl} alt={`Page ${t.pageNumber}`} className="w-full rounded border border-slate-100 dark:border-slate-800" />
+                    <img src={t.dataUrl} alt={`Page ${t.pageNumber}`} loading="lazy" decoding="async" className="w-full rounded border border-slate-100 dark:border-slate-800" />
                     <span className={`mt-1 block text-xs font-mono tabular-nums ${isSel ? 'font-semibold text-[#111827] dark:text-white' : 'text-[#64748B] dark:text-slate-400'}`}>
                       Page {t.pageNumber}
                     </span>
@@ -706,6 +885,8 @@ function OrganizeRotateTool({ toolId }: { toolId: 'organize-pdf' | 'rotate-pdf' 
                     <img
                       src={item.dataUrl}
                       alt={`Page ${item.pageNumber}`}
+                      loading="lazy"
+                      decoding="async"
                       style={{ transform: `rotate(${item.rotation}deg)` }}
                       className="max-h-full max-w-full object-contain transition-transform duration-150"
                     />
@@ -1143,82 +1324,163 @@ function PdfMetadataTool() {
   );
 }
 
-// 10. PDF to JPG / PNG
+// 10. PDF to JPG / PNG (Single & Batch)
+interface BatchPdfImageGroup {
+  fileName: string;
+  images: RenderedPdfImage[];
+  error?: string;
+}
+
 function PdfToImageTool({ format }: { format: 'jpeg' | 'png' }) {
   const { trackToolUsage } = useApp();
-  const [file, setFile] = useState<File | null>(null);
-  const [pageCount, setPageCount] = useState(0);
+  const [files, setFiles] = useState<Array<{ file: File; pageCount: number }>>([]);
   const [range, setRange] = useState('');
   const [scale, setScale] = useState(1.8);
   const [quality, setQuality] = useState(0.88);
   const [progress, setProgress] = useState(0);
+  const [currentLabel, setCurrentLabel] = useState('');
   const [busy, setBusy] = useState(false);
-  const [images, setImages] = useState<RenderedPdfImage[]>([]);
+  const [groups, setGroups] = useState<BatchPdfImageGroup[]>([]);
   const [error, setError] = useState('');
 
-  const onFile = async (f: File) => {
-    setFile(f);
-    setImages([]);
+  const addFiles = async (incoming: File[]) => {
+    setGroups([]);
     setError('');
-    try {
-      setPageCount(await getPdfPageCount(f));
-    } catch {
-      setError('Could not read page count.');
+    const added: Array<{ file: File; pageCount: number }> = [];
+    for (const f of incoming) {
+      let count = 0;
+      try {
+        count = await getPdfPageCount(f);
+      } catch {
+        count = 0;
+      }
+      added.push({ file: f, pageCount: count });
     }
+    setFiles((prev) => [...prev, ...added]);
   };
 
   const handleConvert = async () => {
-    if (!file) return;
+    if (files.length === 0) return;
     setBusy(true);
     setError('');
     setProgress(0);
+    setGroups([]);
+    const outGroups: BatchPdfImageGroup[] = [];
+    let totalImages = 0;
+    let totalBytesIn = 0;
+    let totalBytesOut = 0;
+
     try {
-      const pages = range.trim() ? parsePageRange(range, pageCount) : undefined;
-      const out = await renderPdfToImages(file, stripExt(file.name), { format, quality, scale, pageNumbers: pages }, setProgress);
-      setImages(out);
-      const bytesOut = out.reduce((s, i) => s + i.size, 0);
-      trackToolUsage({
-        toolId: format === 'png' ? 'pdf-to-png' : 'pdf-to-jpg',
-        category: 'pdf',
-        filesCount: out.length,
-        bytesIn: file.size,
-        bytesOut,
-      });
+      for (let i = 0; i < files.length; i++) {
+        const entry = files[i];
+        setCurrentLabel(`${i + 1}/${files.length}: ${entry.file.name}`);
+        try {
+          const pages = range.trim() && entry.pageCount > 0 ? parsePageRange(range, entry.pageCount) : undefined;
+          const out = await renderPdfToImages(
+            entry.file,
+            stripExt(entry.file.name),
+            { format, quality, scale, pageNumbers: pages },
+            (pct) => setProgress(Math.round(((i + pct / 100) / files.length) * 100))
+          );
+          outGroups.push({ fileName: entry.file.name, images: out });
+          totalImages += out.length;
+          totalBytesIn += entry.file.size;
+          totalBytesOut += out.reduce((s, img) => s + img.size, 0);
+        } catch (err) {
+          outGroups.push({
+            fileName: entry.file.name,
+            images: [],
+            error: err instanceof Error ? err.message : 'Conversion failed.',
+          });
+        }
+        setGroups([...outGroups]);
+      }
+
+      if (totalImages > 0) {
+        trackToolUsage({
+          toolId: format === 'png' ? 'pdf-to-png' : 'pdf-to-jpg',
+          category: 'pdf',
+          filesCount: totalImages,
+          bytesIn: totalBytesIn,
+          bytesOut: totalBytesOut,
+        });
+      }
+      setProgress(100);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Conversion failed.');
+      setError(err instanceof Error ? err.message : 'Batch conversion failed.');
     } finally {
       setBusy(false);
+      setCurrentLabel('');
     }
   };
 
+  const totalImages = groups.reduce((s, g) => s + g.images.length, 0);
+
   const downloadZip = async () => {
-    if (!file || images.length === 0) return;
-    const zip = await createZipFromImages(images);
-    downloadBlob(zip, `${stripExt(file.name)}_${format === 'png' ? 'png' : 'jpg'}.zip`);
+    if (totalImages === 0) return;
+    const validGroups = groups.filter((g) => g.images.length > 0);
+    if (validGroups.length === 1) {
+      const zip = await createZipFromImages(validGroups[0].images);
+      downloadBlob(zip, `${stripExt(validGroups[0].fileName)}_${format === 'png' ? 'png' : 'jpg'}.zip`);
+      return;
+    }
+    const zipEntries: Array<{ name: string; blob: Blob }> = [];
+    for (const g of validGroups) {
+      const folder = stripExt(g.fileName);
+      for (const img of g.images) {
+        zipEntries.push({ name: `${folder}/${img.filename}`, blob: img.blob });
+      }
+    }
+    const zip = await zipFiles(zipEntries);
+    downloadBlob(zip, `batch-pdf-to-${format === 'png' ? 'png' : 'jpg'}.zip`);
   };
 
   return (
     <div className="space-y-6">
-      {!file ? (
-        <FileUploadZone
-          accept="application/pdf,.pdf"
-          label={`Upload a PDF to convert to ${format.toUpperCase()}`}
-          onFiles={([f]) => onFile(f)}
-        />
-      ) : (
+      <FileUploadZone
+        accept="application/pdf,.pdf"
+        multiple
+        label={files.length ? `Add more PDFs to convert to ${format.toUpperCase()}` : `Upload one or multiple PDFs to convert to ${format.toUpperCase()}`}
+        hint="Converts every selected PDF locally and bundles outputs into a single ZIP"
+        onFiles={addFiles}
+      />
+
+      {files.length > 0 && (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-800/40 p-4">
-            <div>
-              <p className="text-sm font-semibold text-[#111827] dark:text-white">{file.name}</p>
-              <p className="text-xs text-[#64748B] dark:text-slate-400 tabular-nums">{pageCount} pages · {formatBytes(file.size)}</p>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-[#475569] dark:text-slate-300">
+                Queued PDFs ({files.length}) · {files.reduce((s, f) => s + f.pageCount, 0)} pages · {formatBytes(files.reduce((s, f) => s + f.file.size, 0))}
+              </span>
+              <button type="button" onClick={() => { setFiles([]); setGroups([]); }} className="font-medium text-slate-500 hover:text-rose-600">
+                Clear all
+              </button>
             </div>
-            <button type="button" onClick={() => { setFile(null); setImages([]); }} className="text-xs font-medium text-slate-500 hover:text-rose-600">Change PDF</button>
+            <div className="max-h-48 overflow-y-auto divide-y divide-[#E2E8F0] dark:divide-slate-800 rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-800/40">
+              {files.map((entry, idx) => (
+                <div key={`${entry.file.name}-${idx}`} className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[#111827] dark:text-white truncate">{entry.file.name}</p>
+                    <p className="text-[11px] text-[#64748B] tabular-nums">{entry.pageCount || '?'} pages · {formatBytes(entry.file.size)}</p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setFiles((prev) => prev.filter((_, i) => i !== idx))}
+                    className="text-slate-400 hover:text-rose-600 disabled:opacity-40"
+                    aria-label={`Remove ${entry.file.name}`}
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <label className="text-sm">
-              <span className="block font-medium mb-1">Pages (optional)</span>
-              <input type="text" value={range} onChange={(e) => setRange(e.target.value)} placeholder={`All (1-${pageCount || 1})`} className="w-full rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 font-mono text-sm" />
+              <span className="block font-medium mb-1">Pages per PDF (optional)</span>
+              <input type="text" value={range} onChange={(e) => setRange(e.target.value)} placeholder="All pages (e.g. 1-3)" className="w-full rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 font-mono text-sm" />
             </label>
             <label className="text-sm">
               <span className="block font-medium mb-1">Resolution scale ({scale}×)</span>
@@ -1237,8 +1499,14 @@ function PdfToImageTool({ format }: { format: 'jpeg' | 'png' }) {
           </div>
 
           {busy && (
-            <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-              <div className="h-full bg-[var(--brand-accent,#2563EB)]" style={{ width: `${progress}%` }} />
+            <div className="space-y-1.5">
+              <div className="flex justify-between gap-2 text-xs text-[#64748B] dark:text-slate-400 tabular-nums">
+                <span className="truncate">Converting {currentLabel || 'PDFs...'}</span>
+                <span>{progress}%</span>
+              </div>
+              <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                <div className="h-full bg-[var(--brand-accent,#2563EB)]" style={{ width: `${progress}%` }} />
+              </div>
             </div>
           )}
 
@@ -1247,28 +1515,53 @@ function PdfToImageTool({ format }: { format: 'jpeg' | 'png' }) {
           <div className="flex flex-wrap gap-3">
             <button type="button" onClick={handleConvert} disabled={busy} className="inline-flex items-center gap-2 rounded-lg bg-[var(--brand-accent,#2563EB)] px-6 py-3 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-50">
               {busy && <Loader2 className="w-4 h-4 animate-spin" />}
-              {busy ? `Converting (${progress}%)` : `Convert to ${format === 'png' ? 'PNG' : 'JPG'}`}
+              {busy
+                ? `Converting (${progress}%)`
+                : files.length === 1
+                  ? `Convert to ${format === 'png' ? 'PNG' : 'JPG'}`
+                  : `Convert ${files.length} PDFs to ${format === 'png' ? 'PNG' : 'JPG'}`}
             </button>
-            {images.length > 0 && (
+            {totalImages > 0 && (
               <button type="button" onClick={downloadZip} className="inline-flex items-center gap-2 rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-800 px-5 py-3 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-700">
-                <FileArchive className="w-4 h-4" /> Download All as ZIP ({images.length})
+                <FileArchive className="w-4 h-4" /> Download All as ZIP ({totalImages})
               </button>
             )}
           </div>
 
-          {images.length > 0 && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 pt-2">
-              {images.map((img) => (
-                <div key={img.pageNumber} className="rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-800/40 p-2">
-                  <img src={img.dataUrl} alt={img.filename} className="w-full rounded border border-slate-200 dark:border-slate-700 bg-white" />
-                  <div className="mt-2 flex items-center justify-between gap-2 text-xs">
-                    <span className="font-mono text-[#64748B] tabular-nums">P.{img.pageNumber} · {formatBytes(img.size, 0)}</span>
-                    <button type="button" onClick={() => downloadBlob(img.blob, img.filename)} className="font-semibold text-[var(--brand-accent,#2563EB)] hover:underline">Save</button>
-                  </div>
+          {groups.map((group, gIdx) => (
+            <div key={`${group.fileName}-${gIdx}`} className="space-y-3 pt-2">
+              <div className="flex items-center justify-between border-b border-[#E2E8F0] dark:border-slate-800 pb-1.5">
+                <h3 className="text-xs font-semibold text-[#111827] dark:text-white truncate">{group.fileName}</h3>
+                {group.images.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const zip = await createZipFromImages(group.images);
+                      downloadBlob(zip, `${stripExt(group.fileName)}_${format === 'png' ? 'png' : 'jpg'}.zip`);
+                    }}
+                    className="text-xs font-semibold text-[var(--brand-accent,#2563EB)] hover:underline shrink-0"
+                  >
+                    ZIP ({group.images.length})
+                  </button>
+                )}
+              </div>
+              {group.error ? (
+                <p className="text-xs text-rose-600 dark:text-rose-400">{group.error}</p>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                  {group.images.map((img) => (
+                    <div key={`${group.fileName}-${gIdx}-${img.pageNumber}`} className="rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-800/40 p-2">
+                      <img src={img.dataUrl} alt={img.filename} loading="lazy" decoding="async" className="w-full rounded border border-slate-200 dark:border-slate-700 bg-white" />
+                      <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+                        <span className="font-mono text-[#64748B] tabular-nums">P.{img.pageNumber} · {formatBytes(img.size, 0)}</span>
+                        <button type="button" onClick={() => downloadBlob(img.blob, img.filename)} className="font-semibold text-[var(--brand-accent,#2563EB)] hover:underline">Save</button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              ))}
+              )}
             </div>
-          )}
+          ))}
         </>
       )}
     </div>
@@ -1375,7 +1668,7 @@ function ImagesToPdfTool({ toolId, accept }: { toolId: string; accept: string })
             {files.map((item, idx) => (
               <div key={`${item.file.name}-${idx}`} className="rounded-xl border border-[#E2E8F0] dark:border-slate-800 p-2 bg-[#F8FAFC] dark:bg-slate-800/40">
                 <div className="aspect-square overflow-hidden rounded bg-white dark:bg-slate-900 flex items-center justify-center">
-                  <img src={item.preview} alt={item.file.name} className="max-h-full max-w-full object-contain" />
+                  <img src={item.preview} alt={item.file.name} loading="lazy" decoding="async" className="max-h-full max-w-full object-contain" />
                 </div>
                 <p className="mt-1.5 text-[11px] truncate text-[#334155] dark:text-slate-300">{item.file.name}</p>
                 <div className="mt-1 flex items-center justify-between">
@@ -1490,12 +1783,16 @@ export function PdfToolRouter({ toolId }: { toolId: string }) {
       return <AddPageNumbersTool />;
     case 'add-watermark':
       return <AddWatermarkTool />;
+    case 'batch-watermark-pdf':
+      return <BatchWatermarkPdfTool />;
     case 'crop-pdf':
       return <CropPdfTool />;
     case 'repair-pdf':
       return <RepairPdfTool />;
     case 'pdf-metadata-editor':
       return <PdfMetadataTool />;
+    case 'batch-pdf-metadata-editor':
+      return <BatchPdfMetadataTool />;
     case 'pdf-to-jpg':
       return <PdfToImageTool format="jpeg" />;
     case 'pdf-to-png':

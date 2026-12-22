@@ -12,10 +12,14 @@ import {
   Unlock,
 } from 'lucide-react';
 import { FileUploadZone } from '../components/FileUploadZone';
+import { PhotoAdjustmentsPanel } from '../components/PhotoAdjustmentsPanel';
 import { useApp } from '../context/AppContext';
 import { calcReductionPercent, copyText, downloadBlob, formatBytes, stripExt } from '../utils/format';
 import {
+  buildCanvasFilterString,
+  DEFAULT_IMAGE_FILTERS,
   generateFaviconPack,
+  hasActiveImageFilters,
   loadImageElement,
   processImage,
   removeBackgroundColor,
@@ -24,7 +28,7 @@ import {
   supportsAvifEncoding,
   zipFiles,
 } from '../utils/imageUtils';
-import type { OutputImageFormat, ProcessedImageResult } from '../utils/imageUtils';
+import type { ImageFilterOptions, OutputImageFormat, ProcessedImageResult } from '../utils/imageUtils';
 
 // 1. Batch Image Compressor / Converter / Metadata Remover / Screenshot Compressor
 function BatchImageTool({
@@ -48,6 +52,7 @@ function BatchImageTool({
   const [quality, setQuality] = useState(isMetadataStrip ? 92 : isScreenshot ? 76 : 78);
   const [maxWidth, setMaxWidth] = useState<number>(isScreenshot ? 1440 : 0);
   const [bgColor, setBgColor] = useState('#FFFFFF');
+  const [filters, setFilters] = useState<Required<ImageFilterOptions>>({ ...DEFAULT_IMAGE_FILTERS });
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<Array<{ file: File; out: ProcessedImageResult }>>([]);
   const [error, setError] = useState('');
@@ -85,6 +90,7 @@ function BatchImageTool({
           width,
           height,
           backgroundColor: chosenFormat === 'image/jpeg' ? bgColor : undefined,
+          filters: !isMetadataStrip && hasActiveImageFilters(filters) ? filters : undefined,
         });
         processed.push({ file: f, out });
       }
@@ -161,6 +167,10 @@ function BatchImageTool({
             )}
           </div>
 
+          {!isMetadataStrip && (
+            <PhotoAdjustmentsPanel filters={filters} onChange={setFilters} collapsible compact />
+          )}
+
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
@@ -202,7 +212,7 @@ function BatchImageTool({
               const saved = calcReductionPercent(r.out.originalSize, r.out.outputSize);
               return (
                 <div key={i} className="flex flex-wrap items-center gap-4 p-3.5 bg-white dark:bg-slate-900">
-                  <img src={r.out.dataUrl} alt={r.file.name} className="h-12 w-12 rounded-lg object-cover border border-slate-200 dark:border-slate-700" />
+                  <img src={r.out.dataUrl} alt={r.file.name} loading="lazy" decoding="async" width={48} height={48} className="h-12 w-12 rounded-lg object-cover border border-slate-200 dark:border-slate-700" />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-[#111827] dark:text-white truncate">{stripExt(r.file.name)}.{r.out.ext}</p>
                     <p className="text-xs text-[#64748B] dark:text-slate-400 font-mono tabular-nums">
@@ -226,97 +236,264 @@ function BatchImageTool({
   );
 }
 
-// 2. Image Resizer
+// 2. Image Resizer (Single & Batch)
+interface QueuedImage {
+  file: File;
+  w: number;
+  h: number;
+  url: string;
+}
+
 function ImageResizerTool() {
   const { trackToolUsage } = useApp();
-  const [file, setFile] = useState<File | null>(null);
-  const [orig, setOrig] = useState<{ w: number; h: number; url: string } | null>(null);
-  const [width, setWidth] = useState(0);
-  const [height, setHeight] = useState(0);
+  const [items, setItems] = useState<QueuedImage[]>([]);
+  const [resizeMode, setResizeMode] = useState<'dimensions' | 'percent'>('dimensions');
+  const [width, setWidth] = useState(1280);
+  const [height, setHeight] = useState(720);
+  const [scalePct, setScalePct] = useState(50);
   const [locked, setLocked] = useState(true);
   const [format, setFormat] = useState<OutputImageFormat>('image/png');
   const [quality, setQuality] = useState(88);
+  const [filters, setFilters] = useState<Required<ImageFilterOptions>>({ ...DEFAULT_IMAGE_FILTERS });
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [results, setResults] = useState<Array<{ file: File; out: ProcessedImageResult }>>([]);
 
-  const onFile = async (f: File) => {
-    const { img, url } = await loadImageElement(f);
-    setFile(f);
-    setOrig({ w: img.naturalWidth, h: img.naturalHeight, url });
-    setWidth(img.naturalWidth);
-    setHeight(img.naturalHeight);
+  const itemsRef = useRef<QueuedImage[]>([]);
+  const resultsRef = useRef<Array<{ file: File; out: ProcessedImageResult }>>([]);
+  itemsRef.current = items;
+  resultsRef.current = results;
+
+  useEffect(() => {
+    return () => {
+      itemsRef.current.forEach((it) => URL.revokeObjectURL(it.url));
+      resultsRef.current.forEach((r) => URL.revokeObjectURL(r.out.dataUrl));
+    };
+  }, []);
+
+  const clearResults = () => {
+    setResults((prev) => {
+      prev.forEach((r) => URL.revokeObjectURL(r.out.dataUrl));
+      return [];
+    });
   };
+
+  const clearItems = () => {
+    setItems((prev) => {
+      prev.forEach((it) => URL.revokeObjectURL(it.url));
+      return [];
+    });
+    clearResults();
+  };
+
+  const removeItem = (idx: number) => {
+    setItems((prev) => {
+      const target = prev[idx];
+      if (target) URL.revokeObjectURL(target.url);
+      return prev.filter((_, i) => i !== idx);
+    });
+    clearResults();
+  };
+
+  const onFiles = async (incoming: File[]) => {
+    const loaded: QueuedImage[] = [];
+    for (const f of incoming) {
+      const { img, url } = await loadImageElement(f);
+      loaded.push({ file: f, w: img.naturalWidth, h: img.naturalHeight, url });
+    }
+    clearResults();
+    setItems((prev) => {
+      const next = [...prev, ...loaded];
+      if (prev.length === 0 && loaded[0]) {
+        setWidth(loaded[0].w);
+        setHeight(loaded[0].h);
+      }
+      return next;
+    });
+  };
+
+  const first = items[0] || null;
 
   const setPct = (pct: number) => {
-    if (!orig) return;
-    setWidth(Math.max(1, Math.round((orig.w * pct) / 100)));
-    setHeight(Math.max(1, Math.round((orig.h * pct) / 100)));
+    setScalePct(pct);
+    if (first && resizeMode === 'dimensions') {
+      setWidth(Math.max(1, Math.round((first.w * pct) / 100)));
+      setHeight(Math.max(1, Math.round((first.h * pct) / 100)));
+    }
   };
 
-  const handleDownload = async () => {
-    if (!file) return;
+  const handleRun = async () => {
+    if (items.length === 0) return;
     setBusy(true);
+    setProgress(0);
+    clearResults();
     try {
-      const res = await processImage(file, { format, quality: quality / 100, width, height });
-      downloadBlob(res.blob, `${stripExt(file.name)}_${width}x${height}.${res.ext}`);
-      trackToolUsage({ toolId: 'image-resizer', category: 'image', filesCount: 1, bytesIn: file.size, bytesOut: res.outputSize });
+      const processed: Array<{ file: File; out: ProcessedImageResult }> = [];
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        let targetW = width;
+        let targetH = height;
+        if (resizeMode === 'percent') {
+          targetW = Math.max(1, Math.round((it.w * scalePct) / 100));
+          targetH = Math.max(1, Math.round((it.h * scalePct) / 100));
+        } else if (items.length > 1 && locked) {
+          // Keep each image's own aspect ratio when batch resizing with aspect lock
+          targetW = width;
+          targetH = Math.max(1, Math.round((width / it.w) * it.h));
+        }
+        const res = await processImage(it.file, {
+          format,
+          quality: quality / 100,
+          width: targetW,
+          height: targetH,
+          filters: hasActiveImageFilters(filters) ? filters : undefined,
+        });
+        processed.push({ file: it.file, out: res });
+        setProgress(Math.round(((i + 1) / items.length) * 100));
+      }
+      setResults(processed);
+      const totalIn = processed.reduce((s, r) => s + r.out.originalSize, 0);
+      const totalOut = processed.reduce((s, r) => s + r.out.outputSize, 0);
+      trackToolUsage({ toolId: 'image-resizer', category: 'image', filesCount: processed.length, bytesIn: totalIn, bytesOut: totalOut });
+      if (processed.length === 1) {
+        const single = processed[0];
+        downloadBlob(single.out.blob, `${stripExt(single.file.name)}_${single.out.width}x${single.out.height}.${single.out.ext}`);
+      }
     } finally {
       setBusy(false);
     }
   };
 
+  const handleDownloadAll = async () => {
+    const zip = await zipFiles(
+      results.map((r) => ({
+        name: `${stripExt(r.file.name)}_${r.out.width}x${r.out.height}.${r.out.ext}`,
+        blob: r.out.blob,
+      }))
+    );
+    downloadBlob(zip, 'resized-images.zip');
+  };
+
   return (
     <div className="space-y-6">
-      {!file || !orig ? (
-        <FileUploadZone accept="image/*" label="Upload an image to resize" onFiles={([f]) => onFile(f)} />
-      ) : (
+      <FileUploadZone
+        accept="image/*"
+        multiple
+        label={items.length ? 'Add more images to resize' : 'Upload one or multiple images to resize'}
+        hint="Resize individually or process an entire batch at once with ZIP download"
+        onFiles={onFiles}
+      />
+
+      {items.length > 0 && (
         <>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-            <div className="rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-800/40 p-4 flex items-center justify-center min-h-[260px]">
-              <img src={orig.url} alt="Preview" className="max-h-[300px] rounded object-contain" />
+            <div className="rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-800/40 p-4 space-y-3">
+              {items.length === 1 && first ? (
+                <div className="flex items-center justify-center min-h-[240px]">
+                  <img
+                    src={first.url}
+                    alt="Preview"
+                    style={{ filter: buildCanvasFilterString(filters) }}
+                    className="max-h-[280px] rounded object-contain"
+                  />
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold">{items.length} images queued</span>
+                    <button type="button" onClick={clearItems} className="text-slate-500 hover:text-rose-600">Clear all</button>
+                  </div>
+                  <div className="max-h-[260px] overflow-y-auto divide-y divide-[#E2E8F0] dark:divide-slate-700 rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900">
+                    {items.map((it, idx) => (
+                      <div key={`${it.file.name}-${idx}`} className="flex items-center gap-3 p-2.5 text-xs">
+                        <img src={it.url} alt={it.file.name} loading="lazy" decoding="async" width={40} height={40} className="h-10 w-10 rounded object-cover shrink-0 border border-slate-200 dark:border-slate-700" />
+                        <div className="min-w-0 flex-1">
+                          <p className="font-medium truncate">{it.file.name}</p>
+                          <p className="text-[11px] font-mono text-[#64748B]">{it.w} × {it.h} px · {formatBytes(it.file.size)}</p>
+                        </div>
+                        <button type="button" onClick={() => removeItem(idx)} className="text-slate-400 hover:text-rose-600 px-1.5">×</button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
+
             <div className="space-y-4">
-              <p className="text-xs text-[#64748B] dark:text-slate-400 tabular-nums">Original dimensions: {orig.w} × {orig.h} px</p>
-              <div className="flex items-end gap-3">
-                <label className="flex-1 text-sm">
-                  <span className="block font-medium mb-1">Width (px)</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={10000}
-                    value={width}
-                    onChange={(e) => {
-                      const nextW = Math.max(1, Number(e.target.value) || 1);
-                      setWidth(nextW);
-                      if (locked) setHeight(Math.max(1, Math.round((nextW / orig.w) * orig.h)));
-                    }}
-                    className="w-full rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 tabular-nums"
-                  />
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setLocked((l) => !l)}
-                  className="mb-1 inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#E2E8F0] dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
-                  aria-label="Toggle aspect ratio lock"
-                  title={locked ? 'Aspect ratio locked' : 'Aspect ratio unlocked'}
-                >
-                  {locked ? <Lock className="w-4 h-4 text-blue-600" /> : <Unlock className="w-4 h-4 text-slate-400" />}
-                </button>
-                <label className="flex-1 text-sm">
-                  <span className="block font-medium mb-1">Height (px)</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={10000}
-                    value={height}
-                    onChange={(e) => {
-                      const nextH = Math.max(1, Number(e.target.value) || 1);
-                      setHeight(nextH);
-                      if (locked) setWidth(Math.max(1, Math.round((nextH / orig.h) * orig.w)));
-                    }}
-                    className="w-full rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 tabular-nums"
-                  />
-                </label>
+              <div className="flex gap-2">
+                {(['dimensions', 'percent'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setResizeMode(m)}
+                    className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold ${
+                      resizeMode === m
+                        ? 'bg-[#111827] text-white dark:bg-white dark:text-[#111827]'
+                        : 'border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900'
+                    }`}
+                  >
+                    {m === 'dimensions' ? 'Exact / Width (px)' : 'Scale Percentage (%)'}
+                  </button>
+                ))}
               </div>
+
+              {resizeMode === 'dimensions' ? (
+                <>
+                  {items.length > 1 && locked && (
+                    <p className="text-xs text-[#64748B] dark:text-slate-400">
+                      With aspect lock on, each image is resized to <strong>{width}px</strong> wide keeping its own proportions.
+                    </p>
+                  )}
+                  <div className="flex items-end gap-3">
+                    <label className="flex-1 text-sm">
+                      <span className="block font-medium mb-1">Width (px)</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={10000}
+                        value={width}
+                        onChange={(e) => {
+                          const nextW = Math.max(1, Number(e.target.value) || 1);
+                          setWidth(nextW);
+                          if (locked && first) setHeight(Math.max(1, Math.round((nextW / first.w) * first.h)));
+                        }}
+                        className="w-full rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 tabular-nums"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setLocked((l) => !l)}
+                      className="mb-1 inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#E2E8F0] dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
+                      aria-label="Toggle aspect ratio lock"
+                      title={locked ? 'Aspect ratio locked' : 'Aspect ratio unlocked'}
+                    >
+                      {locked ? <Lock className="w-4 h-4 text-blue-600" /> : <Unlock className="w-4 h-4 text-slate-400" />}
+                    </button>
+                    <label className="flex-1 text-sm">
+                      <span className="block font-medium mb-1">Height (px)</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={10000}
+                        value={height}
+                        disabled={items.length > 1 && locked}
+                        onChange={(e) => {
+                          const nextH = Math.max(1, Number(e.target.value) || 1);
+                          setHeight(nextH);
+                          if (locked && first) setWidth(Math.max(1, Math.round((nextH / first.h) * first.w)));
+                        }}
+                        className="w-full rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 tabular-nums disabled:opacity-50"
+                      />
+                    </label>
+                  </div>
+                </>
+              ) : (
+                <label className="block text-sm">
+                  <span className="block font-medium mb-1">Scale to {scalePct}% of original size</span>
+                  <input type="range" min={10} max={250} value={scalePct} onChange={(e) => setScalePct(Number(e.target.value))} className="w-full accent-blue-600" />
+                </label>
+              )}
+
               <div className="flex flex-wrap gap-2">
                 {[25, 50, 75, 100, 150, 200].map((pct) => (
                   <button key={pct} type="button" onClick={() => setPct(pct)} className="rounded-md border border-[#E2E8F0] dark:border-slate-700 px-2.5 py-1 text-xs font-mono hover:bg-slate-100 dark:hover:bg-slate-800">
@@ -340,14 +517,53 @@ function ImageResizerTool() {
                   </label>
                 )}
               </div>
+
+              <PhotoAdjustmentsPanel filters={filters} onChange={setFilters} collapsible compact />
+
+              {busy && (
+                <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                  <div className="h-full bg-[var(--brand-accent,#2563EB)]" style={{ width: `${progress}%` }} />
+                </div>
+              )}
+
               <div className="flex flex-wrap gap-3 pt-2">
-                <button type="button" onClick={handleDownload} disabled={busy} className="inline-flex items-center gap-2 rounded-lg bg-[var(--brand-accent,#2563EB)] px-5 py-2.5 text-sm font-semibold text-white">
-                  {busy && <Loader2 className="w-4 h-4 animate-spin" />} Download Resized Image
+                <button type="button" onClick={handleRun} disabled={busy} className="inline-flex items-center gap-2 rounded-lg bg-[var(--brand-accent,#2563EB)] px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
+                  {busy && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {busy ? `Resizing (${progress}%)` : items.length === 1 ? 'Resize & Download' : `Resize ${items.length} Images`}
                 </button>
-                <button type="button" onClick={() => { setFile(null); setOrig(null); }} className="text-sm text-slate-500 hover:text-rose-600 px-2">Change</button>
+                {results.length > 1 && (
+                  <button type="button" onClick={handleDownloadAll} className="inline-flex items-center gap-2 rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-sm font-semibold">
+                    <FileArchive className="w-4 h-4" /> Download All ZIP
+                  </button>
+                )}
+                {items.length === 1 && (
+                  <button type="button" onClick={clearItems} className="text-sm text-slate-500 hover:text-rose-600 px-2">Change</button>
+                )}
               </div>
             </div>
           </div>
+
+          {results.length > 1 && (
+            <div className="divide-y divide-[#E2E8F0] dark:divide-slate-800 rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+              {results.map((r, idx) => (
+                <div key={`${r.file.name}-${idx}`} className="flex items-center justify-between gap-3 px-4 py-3 text-xs">
+                  <div className="min-w-0">
+                    <p className="font-semibold truncate">{r.file.name}</p>
+                    <p className="text-[#64748B] font-mono tabular-nums">
+                      {r.out.width} × {r.out.height} px · {formatBytes(r.out.originalSize)} → {formatBytes(r.out.outputSize)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => downloadBlob(r.out.blob, `${stripExt(r.file.name)}_${r.out.width}x${r.out.height}.${r.out.ext}`)}
+                    className="font-semibold text-[var(--brand-accent,#2563EB)] hover:underline shrink-0"
+                  >
+                    Save
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </>
       )}
     </div>
@@ -364,6 +580,7 @@ function ImageCropperTool() {
   const [cropW, setCropW] = useState(100);
   const [cropH, setCropH] = useState(100);
   const [format, setFormat] = useState<OutputImageFormat>('image/png');
+  const [filters, setFilters] = useState<Required<ImageFilterOptions>>({ ...DEFAULT_IMAGE_FILTERS });
 
   const onFile = async (f: File) => {
     const { img, url } = await loadImageElement(f);
@@ -393,7 +610,11 @@ function ImageCropperTool() {
 
   const handleCrop = async () => {
     if (!file) return;
-    const res = await processImage(file, { format, crop: { x: cropX, y: cropY, w: cropW, h: cropH } });
+    const res = await processImage(file, {
+      format,
+      crop: { x: cropX, y: cropY, w: cropW, h: cropH },
+      filters: hasActiveImageFilters(filters) ? filters : undefined,
+    });
     downloadBlob(res.blob, `${stripExt(file.name)}_cropped.${res.ext}`);
     trackToolUsage({ toolId: 'image-cropper', category: 'image', filesCount: 1, bytesIn: file.size, bytesOut: res.outputSize });
   };
@@ -406,7 +627,7 @@ function ImageCropperTool() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
           <div className="relative rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-slate-900/5 dark:bg-slate-950 p-3 flex items-center justify-center overflow-hidden">
             <div className="relative inline-block">
-              <img src={orig.url} alt="Crop source" className="max-h-[360px] w-auto block" />
+              <img src={orig.url} alt="Crop source" style={{ filter: buildCanvasFilterString(filters) }} className="max-h-[360px] w-auto block" />
               <div
                 className="pointer-events-none absolute border-2 border-blue-500 shadow-[0_0_0_9999px_rgba(15,23,42,0.45)]"
                 style={{
@@ -457,6 +678,8 @@ function ImageCropperTool() {
               </select>
             </label>
 
+            <PhotoAdjustmentsPanel filters={filters} onChange={setFilters} collapsible compact />
+
             <div className="flex gap-3 pt-1">
               <button type="button" onClick={handleCrop} className="inline-flex items-center gap-2 rounded-lg bg-[var(--brand-accent,#2563EB)] px-5 py-2.5 text-sm font-semibold text-white">
                 <Download className="w-4 h-4" /> Crop &amp; Download
@@ -470,36 +693,96 @@ function ImageCropperTool() {
   );
 }
 
-// 4. Rotate & Flip Image
+// 4. Rotate & Flip Image (Single & Batch)
 function RotateFlipTool({ mode }: { mode: 'rotate' | 'flip' }) {
   const { trackToolUsage } = useApp();
-  const [file, setFile] = useState<File | null>(null);
-  const [url, setUrl] = useState('');
-  const [deg, setDeg] = useState(0);
-  const [flipH, setFlipH] = useState(false);
+  const [items, setItems] = useState<Array<{ file: File; url: string }>>([]);
+  const [deg, setDeg] = useState(mode === 'rotate' ? 90 : 0);
+  const [flipH, setFlipH] = useState(mode === 'flip');
   const [flipV, setFlipV] = useState(false);
+  const [filters, setFilters] = useState<Required<ImageFilterOptions>>({ ...DEFAULT_IMAGE_FILTERS });
+  const [busy, setBusy] = useState(false);
 
-  const onFile = async (f: File) => {
-    const loaded = await loadImageElement(f);
-    setFile(f);
-    setUrl(loaded.url);
-    setDeg(mode === 'rotate' ? 90 : 0);
-    setFlipH(mode === 'flip');
-    setFlipV(false);
+  const itemsRef = useRef<Array<{ file: File; url: string }>>([]);
+  itemsRef.current = items;
+
+  useEffect(() => {
+    return () => {
+      itemsRef.current.forEach((it) => URL.revokeObjectURL(it.url));
+    };
+  }, []);
+
+  const removeItem = (idx: number) => {
+    setItems((prev) => {
+      const target = prev[idx];
+      if (target) URL.revokeObjectURL(target.url);
+      return prev.filter((_, i) => i !== idx);
+    });
+  };
+
+  const clearItems = () => {
+    setItems((prev) => {
+      prev.forEach((it) => URL.revokeObjectURL(it.url));
+      return [];
+    });
+  };
+
+  const onFiles = async (incoming: File[]) => {
+    const loaded: Array<{ file: File; url: string }> = [];
+    for (const f of incoming) {
+      const { url } = await loadImageElement(f);
+      loaded.push({ file: f, url });
+    }
+    setItems((prev) => [...prev, ...loaded]);
   };
 
   const handleDownload = async () => {
-    if (!file) return;
-    const res = await processImage(file, { rotateDeg: deg, flipH, flipV });
-    downloadBlob(res.blob, `${stripExt(file.name)}_${mode}.${res.ext}`);
-    trackToolUsage({ toolId: mode === 'rotate' ? 'image-rotator' : 'image-flipper', category: 'image', filesCount: 1, bytesIn: file.size, bytesOut: res.outputSize });
+    if (items.length === 0) return;
+    setBusy(true);
+    try {
+      const outputs: Array<{ name: string; blob: Blob }> = [];
+      let totalIn = 0;
+      let totalOut = 0;
+      for (const it of items) {
+        const res = await processImage(it.file, {
+          rotateDeg: deg,
+          flipH,
+          flipV,
+          filters: hasActiveImageFilters(filters) ? filters : undefined,
+        });
+        outputs.push({ name: `${stripExt(it.file.name)}_${mode}.${res.ext}`, blob: res.blob });
+        totalIn += it.file.size;
+        totalOut += res.outputSize;
+      }
+      if (outputs.length === 1) {
+        downloadBlob(outputs[0].blob, outputs[0].name);
+      } else {
+        const zip = await zipFiles(outputs);
+        downloadBlob(zip, `${mode}d-images.zip`);
+      }
+      trackToolUsage({
+        toolId: mode === 'rotate' ? 'image-rotator' : 'image-flipper',
+        category: 'image',
+        filesCount: items.length,
+        bytesIn: totalIn,
+        bytesOut: totalOut,
+      });
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <div className="space-y-6">
-      {!file ? (
-        <FileUploadZone accept="image/*" label={`Upload an image to ${mode}`} onFiles={([f]) => onFile(f)} />
-      ) : (
+      <FileUploadZone
+        accept="image/*"
+        multiple
+        label={items.length ? `Add more images to ${mode}` : `Upload one or multiple images to ${mode}`}
+        hint="Apply the exact same rotation or flip to all selected images at once"
+        onFiles={onFiles}
+      />
+
+      {items.length > 0 && (
         <>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => setDeg((d) => (d - 90 + 360) % 360)} className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] dark:border-slate-700 px-3 py-2 text-xs font-medium"><RotateCcw className="w-4 h-4" /> -90°</button>
@@ -513,19 +796,38 @@ function RotateFlipTool({ mode }: { mode: 'rotate' | 'flip' }) {
               <input type="range" min={0} max={359} value={deg} onChange={(e) => setDeg(Number(e.target.value))} className="w-full accent-blue-600" />
             </label>
           )}
-          <div className="flex min-h-[260px] items-center justify-center rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-800/40 p-6 overflow-hidden">
-            <img
-              src={url}
-              alt="Transform preview"
-              style={{ transform: `rotate(${deg}deg) scaleX(${flipH ? -1 : 1}) scaleY(${flipV ? -1 : 1})` }}
-              className="max-h-[280px] object-contain transition-transform duration-150"
-            />
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-800/40 p-5">
+            {items.map((it, idx) => (
+              <div key={`${it.file.name}-${idx}`} className="relative rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 p-2 flex flex-col items-center overflow-hidden">
+                <img
+                  src={it.url}
+                  alt={it.file.name}
+                  loading="lazy"
+                  decoding="async"
+                  style={{
+                    transform: `rotate(${deg}deg) scaleX(${flipH ? -1 : 1}) scaleY(${flipV ? -1 : 1})`,
+                    filter: buildCanvasFilterString(filters),
+                  }}
+                  className="h-32 w-full object-contain transition-transform duration-150"
+                />
+                <span className="mt-2 w-full truncate text-center text-[11px] text-[#64748B]">{it.file.name}</span>
+                <button
+                  type="button"
+                  onClick={() => removeItem(idx)}
+                  className="absolute right-1.5 top-1.5 rounded bg-white/90 dark:bg-slate-800/90 px-1.5 py-0.5 text-[10px] text-slate-500 hover:text-rose-600"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
           </div>
-          <div className="flex gap-3">
-            <button type="button" onClick={handleDownload} className="inline-flex items-center gap-2 rounded-lg bg-[var(--brand-accent,#2563EB)] px-5 py-2.5 text-sm font-semibold text-white">
-              <Download className="w-4 h-4" /> Download Image
+          <PhotoAdjustmentsPanel filters={filters} onChange={setFilters} collapsible compact />
+          <div className="flex flex-wrap gap-3">
+            <button type="button" onClick={handleDownload} disabled={busy} className="inline-flex items-center gap-2 rounded-lg bg-[var(--brand-accent,#2563EB)] px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
+              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : items.length > 1 ? <FileArchive className="w-4 h-4" /> : <Download className="w-4 h-4" />}
+              {busy ? 'Processing...' : items.length > 1 ? `Download All ${items.length} as ZIP` : 'Download Image'}
             </button>
-            <button type="button" onClick={() => setFile(null)} className="text-sm text-slate-500 hover:text-rose-600 px-2">Change</button>
+            <button type="button" onClick={clearItems} className="text-sm text-slate-500 hover:text-rose-600 px-2">Clear all</button>
           </div>
         </>
       )}
@@ -568,7 +870,7 @@ function FaviconGeneratorTool() {
             {previews.map((p) => (
               <div key={p.size} className="rounded-xl border border-[#E2E8F0] dark:border-slate-800 p-3 text-center checkerboard">
                 <div className="flex h-16 items-center justify-center">
-                  <img src={p.dataUrl} alt={p.name} className="max-h-14 max-w-14 object-contain" />
+                  <img src={p.dataUrl} alt={p.name} loading="lazy" decoding="async" className="max-h-14 max-w-14 object-contain" />
                 </div>
                 <span className="mt-2 block text-[11px] font-mono bg-white/90 dark:bg-slate-900/90 rounded px-1 py-0.5 tabular-nums">{p.size}×{p.size}</span>
               </div>

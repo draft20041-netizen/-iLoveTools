@@ -43,7 +43,7 @@ export function CategoryPage({ category }: { category: ToolCategory | 'all' }) {
   const workingCount = filtered.filter((t) => !t.comingSoon).length;
 
   return (
-    <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8 py-10 sm:py-12">
+    <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
       <SeoHead
         title={`${meta.name} – Free Online Utilities`}
         description={meta.description}
@@ -54,15 +54,15 @@ export function CategoryPage({ category }: { category: ToolCategory | 'all' }) {
         <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#111827] dark:text-white">
           {meta.name}
         </h1>
-        <p className="mt-2.5 text-base text-[#64748B] dark:text-slate-400 leading-relaxed">
+        <p className="mt-2 text-base text-[#64748B] dark:text-slate-400 leading-relaxed">
           {meta.description}
         </p>
-        <p className="mt-2 text-xs text-[#64748B] dark:text-slate-400 tabular-nums">
+        <p className="mt-1.5 text-xs text-[#64748B] dark:text-slate-400 tabular-nums">
           {workingCount} live tool(s) available · Free with no signup · {siteConfig.brandName}
         </p>
       </div>
 
-      <div className="mt-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="mt-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex flex-wrap gap-1.5 rounded-lg bg-[#F1F5F9] dark:bg-slate-800/80 p-1 w-fit">
           {subCategories.map((item) => (
             <button
@@ -92,17 +92,17 @@ export function CategoryPage({ category }: { category: ToolCategory | 'all' }) {
         </div>
       </div>
 
-      <AdUnit slotId="home_banner" className="mt-8" />
+      <AdUnit slotId="home_banner" className="mt-5" />
 
       {filtered.length === 0 ? (
-        <div className="mt-10 rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-12 text-center">
+        <div className="mt-6 rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center">
           <p className="text-sm font-medium text-[#111827] dark:text-white">No tools match “{query}”.</p>
           <button type="button" onClick={() => { setQuery(''); setSub('all'); }} className="mt-3 text-xs font-semibold text-[var(--brand-accent,#2563EB)] hover:underline">
             Reset filters
           </button>
         </div>
       ) : (
-        <div className="mt-8 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+        <div className="mt-5 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
           {filtered.map((tool) => (
             <ToolCard key={tool.id} tool={tool} />
           ))}

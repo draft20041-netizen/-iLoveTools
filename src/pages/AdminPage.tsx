@@ -14,6 +14,7 @@ import {
   Activity,
   ArrowRight,
   BarChart3,
+  Bug,
   Check,
   Code2,
   Download,
@@ -24,6 +25,7 @@ import {
   Globe,
   Image as ImageIcon,
   KeyRound,
+  Layers,
   LayoutGrid,
   Link2,
   Loader2,
@@ -43,14 +45,19 @@ import {
   Sparkles,
   Sun,
   Trash2,
+  TrendingUp,
   Wrench,
   X,
 } from 'lucide-react';
 import { AdImageBanner, AdSandboxFrame, type AdPlacementId } from '../components/AdUnit';
+import { AdminAppManager } from '../components/AdminAppManager';
+import { AdminAdAnalyticsPanel, AdminBugFinderPanel } from '../components/AdminOpsPanels';
 import { AdminPagesEditor } from '../components/AdminPagesEditor';
+import { AdminSitemapManager } from '../components/AdminSitemapManager';
 import { Logo } from '../components/Logo';
 import { SeoHead } from '../components/SeoHead';
 import { useApp } from '../context/AppContext';
+import { DEFAULT_MORE_APPS_CONFIG } from '../data/defaultMoreApps';
 import { DEFAULT_CONTENT_PAGES } from '../data/defaultPages';
 import { TOOLS_CATALOG } from '../data/tools';
 import type {
@@ -61,24 +68,41 @@ import type {
   ContentPageKey,
   ContentPagesMap,
   CustomAdUnit,
+  MoreAppsConfig,
   SeoAiRecommendation,
   SeoConfig,
   ShortLink,
   SiteConfig,
+  SitemapEntryMeta,
   ToolOverride,
 } from '../types';
 import { downloadBlob, formatBytes } from '../utils/format';
 
-type AdminTab = 'dashboard' | 'stats' | 'tools' | 'ads' | 'branding' | 'pages' | 'seo' | 'links' | 'security';
+type AdminTab =
+  | 'dashboard'
+  | 'stats'
+  | 'ad-analytics'
+  | 'tools'
+  | 'apps'
+  | 'ads'
+  | 'branding'
+  | 'pages'
+  | 'seo'
+  | 'bug-finder'
+  | 'links'
+  | 'security';
 
 const NAV_ITEMS: Array<{ id: AdminTab; label: string; icon: typeof LayoutGrid }> = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid },
   { id: 'stats', label: 'Statistics', icon: BarChart3 },
+  { id: 'ad-analytics', label: 'Ad Analytics', icon: TrendingUp },
   { id: 'tools', label: 'Tool Manager', icon: SlidersHorizontal },
+  { id: 'apps', label: 'App Manager', icon: Layers },
   { id: 'ads', label: 'Ads Manager', icon: Megaphone },
   { id: 'branding', label: 'Customization', icon: Palette },
   { id: 'pages', label: 'Pages & Legal', icon: FileText },
   { id: 'seo', label: 'SEO & AI', icon: Globe },
+  { id: 'bug-finder', label: 'Bug Finder & QA', icon: Bug },
   { id: 'links', label: 'Short Links', icon: Link2 },
   { id: 'security', label: 'Security', icon: KeyRound },
 ];
@@ -118,6 +142,7 @@ export function AdminPage() {
   const [siteDraft, setSiteDraft] = useState<SiteConfig | null>(null);
   const [seoDraft, setSeoDraft] = useState<SeoConfig | null>(null);
   const [adDraft, setAdDraft] = useState<AdConfig | null>(null);
+  const [moreAppsDraft, setMoreAppsDraft] = useState<MoreAppsConfig>(DEFAULT_MORE_APPS_CONFIG);
   const [previewOpen, setPreviewOpen] = useState<Record<string, boolean>>({});
   const [toolOverrides, setToolOverrides] = useState<Record<string, ToolOverride>>({});
   const [shortLinks, setShortLinks] = useState<ShortLink[]>([]);
@@ -166,6 +191,7 @@ export function AdminPage() {
       siteConfig: SiteConfig;
       seoConfig: SeoConfig;
       adConfig: AdConfig;
+      moreAppsConfig?: MoreAppsConfig;
       toolOverrides: Record<string, ToolOverride>;
       shortLinks: ShortLink[];
       pages?: ContentPagesMap;
@@ -186,11 +212,29 @@ export function AdminPage() {
       siteLocale: data.seoConfig.siteLocale || 'en_US',
       webAppSchemaEnabled: data.seoConfig.webAppSchemaEnabled ?? true,
       yandexVerification: data.seoConfig.yandexVerification ?? '',
+      ga4MeasurementId: data.seoConfig.ga4MeasurementId ?? '',
+      indexNowKey: data.seoConfig.indexNowKey ?? '',
+      redirects: Array.isArray(data.seoConfig.redirects) ? data.seoConfig.redirects : [],
+      sitemapEntries:
+        data.seoConfig.sitemapEntries && typeof data.seoConfig.sitemapEntries === 'object'
+          ? data.seoConfig.sitemapEntries
+          : {},
     });
     setAdDraft({
       ...data.adConfig,
+      estimatedEcpm: data.adConfig.estimatedEcpm ?? 2.5,
+      consentModeEnabled: data.adConfig.consentModeEnabled !== false,
       customUnits: Array.isArray(data.adConfig.customUnits) ? data.adConfig.customUnits : [],
     });
+    if (data.moreAppsConfig) {
+      setMoreAppsDraft({
+        ...DEFAULT_MORE_APPS_CONFIG,
+        ...data.moreAppsConfig,
+        items: Array.isArray(data.moreAppsConfig.items)
+          ? [...data.moreAppsConfig.items].sort((a, b) => a.position - b.position)
+          : DEFAULT_MORE_APPS_CONFIG.items,
+      });
+    }
     setToolOverrides(data.toolOverrides || {});
     setShortLinks(data.shortLinks || []);
     if (data.pages) {
@@ -926,7 +970,12 @@ export function AdminPage() {
                   disabled={saving}
                   onClick={async () => {
                     const res = await apiMutate('/api/admin/tools', 'PUT', { toolOverrides });
-                    if (res) showToast('Tool configuration saved');
+                    if (res) {
+                      if (res.seoConfig) {
+                        setSeoDraft(res.seoConfig as SeoConfig);
+                      }
+                      showToast('Tool configuration saved');
+                    }
                   }}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--brand-accent,#2563EB)] px-4 py-2 text-xs font-semibold text-white"
                 >
@@ -1003,6 +1052,22 @@ export function AdminPage() {
             </div>
           )}
 
+          {/* APP MANAGER */}
+          {tab === 'apps' && (
+            <AdminAppManager
+              draft={moreAppsDraft}
+              setDraft={setMoreAppsDraft}
+              saving={saving}
+              onSave={async () => {
+                const res = await apiMutate('/api/admin/more-apps', 'PUT', moreAppsDraft);
+                if (res?.moreAppsConfig) {
+                  setMoreAppsDraft(res.moreAppsConfig as MoreAppsConfig);
+                  showToast('App Manager saved');
+                }
+              }}
+            />
+          )}
+
           {/* ADS MANAGER */}
           {tab === 'ads' && adDraft && (
             <div className="space-y-6">
@@ -1054,18 +1119,43 @@ export function AdminPage() {
                     />
                     Show labeled placeholders when a placement is empty
                   </label>
+                  <label className="inline-flex items-center gap-2 font-medium">
+                    <input
+                      type="checkbox"
+                      checked={adDraft.consentModeEnabled !== false}
+                      onChange={(e) => setAdDraft({ ...adDraft, consentModeEnabled: e.target.checked })}
+                      className="accent-blue-600"
+                    />
+                    Enable Google Consent Mode v2 banner
+                  </label>
                 </div>
 
-                <label className="block max-w-md text-sm">
-                  <span className="block font-medium mb-1">Global Google AdSense Publisher ID</span>
-                  <input
-                    type="text"
-                    value={adDraft.adsenseClientId}
-                    onChange={(e) => setAdDraft({ ...adDraft, adsenseClientId: e.target.value })}
-                    placeholder="ca-pub-XXXXXXXXXXXXXXXX"
-                    className="w-full rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono text-sm"
-                  />
-                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl text-sm">
+                  <label className="block">
+                    <span className="block font-medium mb-1">Global Google AdSense Publisher ID</span>
+                    <input
+                      type="text"
+                      value={adDraft.adsenseClientId}
+                      onChange={(e) => setAdDraft({ ...adDraft, adsenseClientId: e.target.value })}
+                      placeholder="ca-pub-XXXXXXXXXXXXXXXX"
+                      className="w-full rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono text-sm"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="block font-medium mb-1">Estimated eCPM Rate ($ USD)</span>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min={0}
+                      max={200}
+                      value={adDraft.estimatedEcpm ?? 2.5}
+                      onChange={(e) =>
+                        setAdDraft({ ...adDraft, estimatedEcpm: Math.max(0, Number(e.target.value) || 0) })
+                      }
+                      className="w-full rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono text-sm"
+                    />
+                  </label>
+                </div>
               </div>
 
               {/* Built-in Placements */}
@@ -1495,6 +1585,28 @@ export function AdminPage() {
             </div>
           )}
 
+          {/* AD ANALYTICS */}
+          {tab === 'ad-analytics' && adDraft && token && (
+            <AdminAdAnalyticsPanel
+              token={token}
+              adDraft={adDraft}
+              setAdDraft={setAdDraft}
+              apiMutate={apiMutate}
+              showToast={showToast}
+            />
+          )}
+
+          {/* AUTOMATED BUG FINDER & QA */}
+          {tab === 'bug-finder' && token && (
+            <AdminBugFinderPanel
+              token={token}
+              setSeoDraft={(next) => setSeoDraft(next)}
+              setAdDraft={(next) => setAdDraft(next)}
+              refreshConfig={refreshConfig}
+              showToast={showToast}
+            />
+          )}
+
           {/* SEO & AI RECOMMENDATIONS */}
           {tab === 'seo' && seoDraft && (
             <div className="space-y-6">
@@ -1829,11 +1941,16 @@ export function AdminPage() {
               <div className="rounded-2xl border border-[#E5E7EB] dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h2 className="font-display text-lg font-semibold text-[#111827] dark:text-white">
-                    SEO, Schema, Social Cards &amp; Sitemap
+                    SEO, AI Crawlers, Analytics &amp; Sitemap
                   </h2>
-                  <div className="flex gap-3 text-xs font-semibold">
+                  <div className="flex flex-wrap gap-3 text-xs font-semibold">
                     <a href="/sitemap.xml" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[var(--brand-accent,#2563EB)] hover:underline">sitemap.xml <ExternalLink className="w-3.5 h-3.5" /></a>
                     <a href="/robots.txt" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[var(--brand-accent,#2563EB)] hover:underline">robots.txt <ExternalLink className="w-3.5 h-3.5" /></a>
+                    <a href="/llms.txt" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[var(--brand-accent,#2563EB)] hover:underline">llms.txt <ExternalLink className="w-3.5 h-3.5" /></a>
+                    <a href="/llms-full.txt" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[var(--brand-accent,#2563EB)] hover:underline">llms-full.txt <ExternalLink className="w-3.5 h-3.5" /></a>
+                    <a href="/ai-index.json" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[var(--brand-accent,#2563EB)] hover:underline">ai-index.json <ExternalLink className="w-3.5 h-3.5" /></a>
+                    <a href="/directory" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[var(--brand-accent,#2563EB)] hover:underline">/directory <ExternalLink className="w-3.5 h-3.5" /></a>
+                    <a href="/guides" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[var(--brand-accent,#2563EB)] hover:underline">/guides <ExternalLink className="w-3.5 h-3.5" /></a>
                   </div>
                 </div>
 
@@ -1889,6 +2006,19 @@ export function AdminPage() {
                     </label>
                   </div>
                   <label>
+                    <span className="block font-medium mb-1">Google Analytics 4 Measurement ID</span>
+                    <input type="text" value={seoDraft.ga4MeasurementId || ''} onChange={(e) => setSeoDraft({ ...seoDraft, ga4MeasurementId: e.target.value })} placeholder="G-XXXXXXXXXX" className="w-full rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono text-xs" />
+                  </label>
+                  <label>
+                    <span className="block font-medium mb-1">IndexNow API Key (8–128 chars)</span>
+                    <input type="text" value={seoDraft.indexNowKey || ''} onChange={(e) => setSeoDraft({ ...seoDraft, indexNowKey: e.target.value })} placeholder="your-indexnow-key" className="w-full rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono text-xs" />
+                    {seoDraft.indexNowKey?.trim() && (
+                      <span className="mt-1 block text-[11px] text-[#64748B] font-mono">
+                        Verification file served at /{seoDraft.indexNowKey.trim()}.txt
+                      </span>
+                    )}
+                  </label>
+                  <label>
                     <span className="block font-medium mb-1">Google Search Console Meta Code</span>
                     <input type="text" value={seoDraft.googleVerification} onChange={(e) => setSeoDraft({ ...seoDraft, googleVerification: e.target.value })} className="w-full rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono text-xs" />
                   </label>
@@ -1902,6 +2032,88 @@ export function AdminPage() {
                   </label>
                 </div>
 
+                {/* URL Redirect Rules (301 / 302) */}
+                <div className="pt-3 border-t border-[#E5E7EB] dark:border-slate-800 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-semibold text-[#111827] dark:text-white">
+                        URL Redirects (301 / 302)
+                      </h3>
+                      <p className="text-xs text-[#64748B] dark:text-slate-400">
+                        Preserve search equity when tool slugs or page paths move.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSeoDraft({
+                          ...seoDraft,
+                          redirects: [...(seoDraft.redirects || []), { from: '/old-path', to: '/all-tools', code: 301 }],
+                        })
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] dark:border-slate-700 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Add Redirect
+                    </button>
+                  </div>
+                  {(seoDraft.redirects || []).length > 0 && (
+                    <div className="space-y-2">
+                      {(seoDraft.redirects || []).map((rule, idx) => (
+                        <div key={idx} className="flex flex-wrap items-center gap-2 text-xs">
+                          <input
+                            type="text"
+                            value={rule.from}
+                            placeholder="/old-path"
+                            onChange={(e) => {
+                              const next = [...(seoDraft.redirects || [])];
+                              next[idx] = { ...rule, from: e.target.value };
+                              setSeoDraft({ ...seoDraft, redirects: next });
+                            }}
+                            className="flex-1 min-w-[140px] rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 font-mono"
+                          />
+                          <ArrowRight className="w-3.5 h-3.5 text-[#94A3B8] shrink-0" />
+                          <input
+                            type="text"
+                            value={rule.to}
+                            placeholder="/new-path"
+                            onChange={(e) => {
+                              const next = [...(seoDraft.redirects || [])];
+                              next[idx] = { ...rule, to: e.target.value };
+                              setSeoDraft({ ...seoDraft, redirects: next });
+                            }}
+                            className="flex-1 min-w-[140px] rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 font-mono"
+                          />
+                          <select
+                            value={rule.code}
+                            onChange={(e) => {
+                              const next = [...(seoDraft.redirects || [])];
+                              next[idx] = { ...rule, code: e.target.value === '302' ? 302 : 301 };
+                              setSeoDraft({ ...seoDraft, redirects: next });
+                            }}
+                            className="rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1.5 font-mono"
+                          >
+                            <option value={301}>301</option>
+                            <option value={302}>302</option>
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSeoDraft({
+                                ...seoDraft,
+                                redirects: (seoDraft.redirects || []).filter((_, i) => i !== idx),
+                              })
+                            }
+                            aria-label="Remove redirect"
+                            className="p-1.5 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 <div className="flex flex-wrap gap-6 text-sm pt-2 border-t border-[#E5E7EB] dark:border-slate-800">
                   <label className="inline-flex items-center gap-2"><input type="checkbox" checked={seoDraft.organizationSchemaEnabled} onChange={(e) => setSeoDraft({ ...seoDraft, organizationSchemaEnabled: e.target.checked })} className="accent-blue-600" /> Organization JSON-LD</label>
                   <label className="inline-flex items-center gap-2"><input type="checkbox" checked={seoDraft.websiteSchemaEnabled} onChange={(e) => setSeoDraft({ ...seoDraft, websiteSchemaEnabled: e.target.checked })} className="accent-blue-600" /> WebSite + SearchAction JSON-LD</label>
@@ -1913,18 +2125,99 @@ export function AdminPage() {
                   <textarea rows={5} value={seoDraft.robotsTxt} onChange={(e) => setSeoDraft({ ...seoDraft, robotsTxt: e.target.value })} className="w-full rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-950 p-3 font-mono text-xs" />
                 </label>
 
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={async () => {
-                    const res = await apiMutate('/api/admin/seo-config', 'PUT', seoDraft);
-                    if (res) showToast('SEO settings saved');
-                  }}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[var(--brand-accent,#2563EB)] px-5 py-2.5 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-50"
-                >
-                  <Save className="w-4 h-4" /> Save SEO Settings
-                </button>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={async () => {
+                      const res = await apiMutate('/api/admin/seo-config', 'PUT', seoDraft);
+                      if (res) showToast('SEO settings saved');
+                    }}
+                    className="inline-flex items-center gap-2 rounded-lg bg-[var(--brand-accent,#2563EB)] px-5 py-2.5 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-50"
+                  >
+                    <Save className="w-4 h-4" /> Save SEO Settings
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={async () => {
+                      const res = await apiMutate('/api/admin/seo/sync-sitemap', 'POST');
+                    if (res) {
+                        if (Array.isArray(res.sitemapToolPaths)) {
+                          setSeoDraft({
+                            ...seoDraft,
+                            sitemapToolPaths: res.sitemapToolPaths as string[],
+                            sitemapEntries:
+                              (res.sitemapEntries as Record<string, SitemapEntryMeta>) ||
+                              seoDraft.sitemapEntries,
+                          });
+                        }
+                        showToast(
+                          `Synced ${res.count || 0} URLs (${res.toolCount || 0} active tools) to sitemap.xml`
+                        );
+                      }
+                    }}
+                    className="inline-flex items-center gap-2 rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-950 px-4 py-2.5 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" /> Sync XML Sitemap
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={async () => {
+                      const res = await apiMutate('/api/admin/seo/indexnow', 'POST', {
+                        paths: ['/', '/directory', '/pdf-tools', '/image-tools', '/guides', ...(seoDraft.sitemapToolPaths || []).slice(0, 20)],
+                      });
+                      if (res) showToast(String(res.message || 'IndexNow submitted'));
+                    }}
+                    className="inline-flex items-center gap-2 rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-950 px-4 py-2.5 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    <Globe className="w-3.5 h-3.5" /> Ping IndexNow
+                  </button>
+                </div>
               </div>
+
+              {/* Automated Sitemap Manager */}
+              <AdminSitemapManager
+                seoDraft={seoDraft}
+                toolOverrides={toolOverrides}
+                saving={saving}
+                onChangeEntries={(nextEntries, nextToolPaths) =>
+                  setSeoDraft({
+                    ...seoDraft,
+                    sitemapEntries: nextEntries,
+                    sitemapToolPaths: nextToolPaths,
+                  })
+                }
+                onSaveSeo={async () => {
+                  const res = await apiMutate('/api/admin/seo-config', 'PUT', seoDraft);
+                  if (res) {
+                    if (res.seoConfig) {
+                      setSeoDraft(res.seoConfig as SeoConfig);
+                    }
+                    showToast('Sitemap & SEO settings saved');
+                  }
+                }}
+                onSyncSitemap={async (opts) => {
+                  const res = await apiMutate('/api/admin/seo/sync-sitemap', 'POST', opts || {});
+                  if (res) {
+                    setSeoDraft({
+                      ...seoDraft,
+                      sitemapToolPaths: Array.isArray(res.sitemapToolPaths)
+                        ? (res.sitemapToolPaths as string[])
+                        : seoDraft.sitemapToolPaths,
+                      sitemapEntries:
+                        (res.sitemapEntries as Record<string, SitemapEntryMeta>) ||
+                        seoDraft.sitemapEntries,
+                    });
+                    showToast(
+                      opts?.resetDefaults
+                        ? `Reset & synced ${res.count || 0} sitemap entries`
+                        : `Synced ${res.count || 0} URLs (${res.toolCount || 0} active tools)`
+                    );
+                  }
+                }}
+              />
             </div>
           )}
 

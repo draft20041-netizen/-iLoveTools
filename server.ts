@@ -4,12 +4,33 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
 import { GoogleGenAI } from '@google/genai';
 import dotenv from 'dotenv';
 import express from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import sanitizeHtml from 'sanitize-html';
 import { createServer as createViteServer } from 'vite';
+import { DEFAULT_MORE_APPS_CONFIG } from './src/data/defaultMoreApps.ts';
+import { GUIDES_CATALOG } from './src/data/guides.ts';
+import type { MoreAppItem, MoreAppsConfig } from './src/types.ts';
+import {
+  buildAiIndexJson,
+  buildDefaultSitemapEntries,
+  buildLlmsFullTxt,
+  buildLlmsTxt,
+  formatSitemapPriority,
+  getEffectiveToolsList,
+  resolveRouteSeo,
+} from './src/data/seoRegistry.ts';
+import {
+  appendErrorLog,
+  applySafeQaFix,
+  loadQaFile,
+  rollbackQaFix,
+  runServerQaScan,
+  saveQaFile,
+} from './src/server/qaMonitor.ts';
 
 dotenv.config();
 
@@ -33,6 +54,9 @@ const IS_PROD = process.env.NODE_ENV === 'production';
 const DATA_DIR = path.resolve(__dirname, 'data');
 const STORE_PATH = path.resolve(DATA_DIR, 'store.json');
 
+const STORE_BACKUP_PATH = path.resolve(DATA_DIR, 'store.backup.json');
+const QA_PATH = path.resolve(DATA_DIR, 'qa-state.json');
+
 interface SiteConfig {
   brandName: string;
   tagline: string;
@@ -53,6 +77,31 @@ interface SiteConfig {
   maintenanceMessage: string;
 }
 
+interface SeoRedirect {
+  from: string;
+  to: string;
+  code: 301 | 302;
+}
+
+type SitemapChangeFreq =
+  | 'always'
+  | 'hourly'
+  | 'daily'
+  | 'weekly'
+  | 'monthly'
+  | 'yearly'
+  | 'never';
+
+interface SitemapEntryMeta {
+  path: string;
+  label: string;
+  type: 'landing' | 'tool' | 'guide' | 'page';
+  lastmod: string;
+  priority: number;
+  changefreq: SitemapChangeFreq;
+  included: boolean;
+}
+
 interface SeoConfig {
   titleTemplate: string;
   defaultTitle: string;
@@ -68,8 +117,12 @@ interface SeoConfig {
   googleVerification: string;
   bingVerification: string;
   yandexVerification: string;
+  ga4MeasurementId: string;
+  indexNowKey: string;
+  redirects: SeoRedirect[];
   robotsTxt: string;
   sitemapToolPaths: string[];
+  sitemapEntries?: Record<string, SitemapEntryMeta>;
 }
 
 type AdUnitType = 'adsense' | 'html' | 'image';
@@ -107,6 +160,8 @@ interface AdConfig {
   enabled: boolean;
   adsenseClientId: string;
   showPlaceholders: boolean;
+  estimatedEcpm: number;
+  consentModeEnabled: boolean;
   slots: Record<string, AdSlotConfig>;
   customUnits: CustomAdUnit[];
 }
@@ -170,10 +225,18 @@ interface ContentPageData {
 
 type ContentPagesMap = Record<ContentPageKey, ContentPageData>;
 
+interface DailyAdStat {
+  impressions: number;
+  clicks: number;
+  pageViews: number;
+  sessions: number;
+}
+
 interface StoreData {
   siteConfig: SiteConfig;
   seoConfig: SeoConfig;
   adConfig: AdConfig;
+  moreAppsConfig: MoreAppsConfig;
   toolOverrides: Record<string, ToolOverride>;
   shortLinks: ShortLink[];
   pages: ContentPagesMap;
@@ -186,6 +249,13 @@ interface StoreData {
     daily: Record<string, DailyStat>;
     toolRuns: Record<string, ToolStat>;
     recentEvents: RecentEvent[];
+    pageViews: Record<string, number>;
+    deviceStats: Record<string, number>;
+    countryStats: Record<string, number>;
+    referrerStats: Record<string, number>;
+    dailyAds: Record<string, DailyAdStat>;
+    adImpressionsBySlot: Record<string, number>;
+    adClicksBySlot: Record<string, number>;
   };
   adminAuth: {
     adminName: string | null;
@@ -213,9 +283,11 @@ const DEFAULT_TOOL_PATHS = [
   '/pdf/extract-pdf-pages',
   '/pdf/add-page-numbers',
   '/pdf/add-watermark',
+  '/pdf/batch-watermark-pdf',
   '/pdf/crop-pdf',
   '/pdf/repair-pdf',
   '/pdf/pdf-metadata-editor',
+  '/pdf/batch-pdf-metadata-editor',
   '/pdf/pdf-to-jpg',
   '/pdf/pdf-to-png',
   '/pdf/jpg-to-pdf',
@@ -307,6 +379,8 @@ const DEFAULT_TOOL_PATHS = [
   '/dev/html-to-app-generator',
   '/dev/framework-to-app-generator',
   '/dev/pwa-manifest-builder',
+  '/image/stamp-photo-maker',
+  '/image/id-photo-sheet-maker',
 ];
 
 const CONTENT_PAGE_KEYS: ContentPageKey[] = ['about', 'privacy', 'terms', 'cookies'];
@@ -659,13 +733,19 @@ function createDefaultStore(): StoreData {
       googleVerification: '',
       bingVerification: '',
       yandexVerification: '',
+      ga4MeasurementId: '',
+      indexNowKey: process.env.INDEXNOW_KEY?.trim() || '',
+      redirects: [],
       robotsTxt: DEFAULT_ROBOTS,
       sitemapToolPaths: DEFAULT_TOOL_PATHS,
+      sitemapEntries: buildDefaultSitemapEntries({}, {}, todayKey()),
     },
     adConfig: {
       enabled: true,
       adsenseClientId: '',
       showPlaceholders: true,
+      estimatedEcpm: 2.5,
+      consentModeEnabled: true,
       slots: {
         home_banner: {
           id: 'home_banner',
@@ -740,6 +820,7 @@ function createDefaultStore(): StoreData {
       },
       customUnits: [],
     },
+    moreAppsConfig: structuredClone(DEFAULT_MORE_APPS_CONFIG),
     toolOverrides: {},
     shortLinks: [],
     pages: createDefaultPages(),
@@ -752,6 +833,13 @@ function createDefaultStore(): StoreData {
       daily: {},
       toolRuns: {},
       recentEvents: [],
+      pageViews: {},
+      deviceStats: {},
+      countryStats: {},
+      referrerStats: {},
+      dailyAds: {},
+      adImpressionsBySlot: {},
+      adClicksBySlot: {},
     },
     adminAuth: {
       adminName: null,
@@ -776,12 +864,42 @@ function loadStore(): StoreData {
     const raw = fs.readFileSync(STORE_PATH, 'utf-8');
     const parsed = JSON.parse(raw) as Partial<StoreData>;
     const defaults = createDefaultStore();
-    return {
+    const loadedOverrides = parsed.toolOverrides || {};
+    const hydratedSitemapEntries = buildDefaultSitemapEntries(
+      loadedOverrides,
+      parsed.seoConfig?.sitemapEntries,
+      todayKey()
+    );
+    const derivedToolPaths = Object.values(hydratedSitemapEntries)
+      .filter((entry) => entry.type === 'tool' && entry.included)
+      .map((entry) => entry.path);
+    const mergedToolPaths = Array.from(
+      new Set([
+        ...(derivedToolPaths.length > 0 ? derivedToolPaths : DEFAULT_TOOL_PATHS),
+      ])
+    );
+    const needsSitemapPersist =
+      !parsed.seoConfig?.sitemapEntries ||
+      Object.keys(parsed.seoConfig.sitemapEntries).length === 0 ||
+      mergedToolPaths.length !== (parsed.seoConfig?.sitemapToolPaths || []).length;
+
+    const hydrated: StoreData = {
       siteConfig: { ...defaults.siteConfig, ...(parsed.siteConfig || {}) },
-      seoConfig: { ...defaults.seoConfig, ...(parsed.seoConfig || {}) },
+      seoConfig: {
+        ...defaults.seoConfig,
+        ...(parsed.seoConfig || {}),
+        redirects: Array.isArray(parsed.seoConfig?.redirects) ? parsed.seoConfig!.redirects : [],
+        sitemapToolPaths: mergedToolPaths,
+        sitemapEntries: hydratedSitemapEntries,
+      },
       adConfig: {
         ...defaults.adConfig,
         ...(parsed.adConfig || {}),
+        estimatedEcpm:
+          typeof parsed.adConfig?.estimatedEcpm === 'number' && Number.isFinite(parsed.adConfig.estimatedEcpm)
+            ? parsed.adConfig.estimatedEcpm
+            : defaults.adConfig.estimatedEcpm,
+        consentModeEnabled: parsed.adConfig?.consentModeEnabled !== false,
         slots: Object.fromEntries(
           Object.keys(defaults.adConfig.slots).map((k) => [
             k,
@@ -793,6 +911,7 @@ function loadStore(): StoreData {
         ),
         customUnits: Array.isArray(parsed.adConfig?.customUnits) ? parsed.adConfig.customUnits : [],
       },
+      moreAppsConfig: sanitizeMoreAppsConfig(parsed.moreAppsConfig, defaults.moreAppsConfig),
       toolOverrides: parsed.toolOverrides || {},
       shortLinks: Array.isArray(parsed.shortLinks) ? parsed.shortLinks : [],
       pages: {
@@ -810,6 +929,13 @@ function loadStore(): StoreData {
         daily: parsed.stats?.daily || {},
         toolRuns: parsed.stats?.toolRuns || {},
         recentEvents: Array.isArray(parsed.stats?.recentEvents) ? parsed.stats.recentEvents : [],
+        pageViews: parsed.stats?.pageViews || {},
+        deviceStats: parsed.stats?.deviceStats || {},
+        countryStats: parsed.stats?.countryStats || {},
+        referrerStats: parsed.stats?.referrerStats || {},
+        dailyAds: parsed.stats?.dailyAds || {},
+        adImpressionsBySlot: parsed.stats?.adImpressionsBySlot || {},
+        adClicksBySlot: parsed.stats?.adClicksBySlot || {},
       },
       adminAuth: {
         adminName: parsed.adminAuth?.adminName || null,
@@ -819,6 +945,10 @@ function loadStore(): StoreData {
         securityKeySalt: parsed.adminAuth?.securityKeySalt || null,
       },
     };
+    if (needsSitemapPersist) {
+      saveStore(hydrated);
+    }
+    return hydrated;
   } catch {
     return createDefaultStore();
   }
@@ -833,7 +963,18 @@ function saveStore(data: StoreData): void {
   fs.renameSync(tmpPath, STORE_PATH);
 }
 
+function createStoreBackup(data: StoreData): string {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+  const tmpPath = `${STORE_BACKUP_PATH}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf-8');
+  fs.renameSync(tmpPath, STORE_BACKUP_PATH);
+  return new Date().toISOString();
+}
+
 let store: StoreData = loadStore();
+const qaFile = loadQaFile(QA_PATH);
 
 // Signed in-memory Bearer tokens for admin sessions
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
@@ -1149,6 +1290,137 @@ function sanitizeOptionalUrl(value: unknown): string {
   return '';
 }
 
+function sanitizeSafeHref(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim().slice(0, 400);
+  if (!trimmed || /[\u0000-\u001f\u007f\\]/.test(trimmed)) return '';
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return trimmed;
+  }
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol === 'http:' || u.protocol === 'https:') {
+      return u.toString();
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
+function sanitizeMoreAppIconUrl(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('data:')) {
+    if (trimmed.length <= 350_000 && /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+      return trimmed;
+    }
+    if (trimmed.length <= 25_000 && /^data:image\/svg\+xml(;utf8|,|;base64,)/i.test(trimmed)) {
+      let decoded = '';
+      if (/^data:image\/svg\+xml;base64,/i.test(trimmed)) {
+        try {
+          decoded = Buffer.from(trimmed.split(',')[1] || '', 'base64').toString('utf-8');
+        } catch {
+          return '';
+        }
+      } else {
+        try {
+          decoded = decodeURIComponent(trimmed.slice(trimmed.indexOf(',') + 1));
+        } catch {
+          return '';
+        }
+      }
+      if (/<script|foreignObject|javascript:|on[a-z]+\s*=/i.test(decoded)) {
+        return '';
+      }
+      return trimmed;
+    }
+    return '';
+  }
+  if (trimmed.length > 800 || /[\u0000-\u001f\u007f\\]/.test(trimmed)) return '';
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return trimmed;
+  }
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol === 'http:' || u.protocol === 'https:') {
+      return u.toString();
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
+function sanitizeMoreAppsConfig(raw: unknown, fallback: MoreAppsConfig): MoreAppsConfig {
+  if (!raw || typeof raw !== 'object') {
+    return {
+      ...fallback,
+      items: fallback.items.map((item) => ({ ...item })).sort((a, b) => a.position - b.position),
+    };
+  }
+  const input = raw as Partial<MoreAppsConfig>;
+  const rawSeconds = Number(input.autoScrollSeconds);
+  const autoScrollSeconds = Number.isFinite(rawSeconds)
+    ? Math.max(5, Math.min(10, Math.round(rawSeconds)))
+    : Math.max(5, Math.min(10, fallback.autoScrollSeconds || 6));
+
+  const title =
+    typeof input.title === 'string' && input.title.trim()
+      ? input.title.trim().slice(0, 80)
+      : fallback.title;
+  const subtitle =
+    typeof input.subtitle === 'string'
+      ? input.subtitle.trim().slice(0, 200)
+      : fallback.subtitle;
+
+  const rawItems = Array.isArray(input.items) ? input.items : fallback.items;
+  const seenIds = new Set<string>();
+  const items: MoreAppItem[] = [];
+
+  rawItems.slice(0, 40).forEach((entry, index) => {
+    if (!entry || typeof entry !== 'object') return;
+    const item = entry as Partial<MoreAppItem>;
+    const name = typeof item.name === 'string' ? item.name.trim().slice(0, 60) : '';
+    const iconUrl = sanitizeMoreAppIconUrl(item.iconUrl);
+    const linkUrl = sanitizeSafeHref(item.linkUrl);
+    if (!name || !iconUrl || !linkUrl) return;
+
+    let id =
+      typeof item.id === 'string' && /^[a-zA-Z0-9_-]{2,64}$/.test(item.id.trim())
+        ? item.id.trim()
+        : `app-${index + 1}-${crypto.randomBytes(3).toString('hex')}`;
+    while (seenIds.has(id)) {
+      id = `${id.slice(0, 54)}-${crypto.randomBytes(2).toString('hex')}`;
+    }
+    seenIds.add(id);
+
+    const posNum = Number(item.position);
+    const position = Number.isFinite(posNum) ? Math.max(1, Math.min(999, Math.round(posNum))) : index + 1;
+
+    items.push({
+      id,
+      name,
+      iconUrl,
+      linkUrl,
+      position,
+      enabled: item.enabled !== false,
+    });
+  });
+
+  items.sort((a, b) => a.position - b.position);
+
+  return {
+    enabled: input.enabled !== false,
+    title,
+    subtitle,
+    autoScrollSeconds,
+    showNames: input.showNames !== false,
+    items,
+  };
+}
+
 function escapeXml(str: string): string {
   return str
     .replace(/&/g, '&amp;')
@@ -1177,11 +1449,66 @@ async function startServer(): Promise<void> {
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '1mb' }));
 
+  // Lightweight gzip compression for compressible API, XML, HTML & text payloads
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const acceptEnc = String(req.headers['accept-encoding'] || '');
+    if (!acceptEnc.includes('gzip') || req.method === 'HEAD') {
+      next();
+      return;
+    }
+    const origSend = res.send.bind(res);
+    res.send = ((body?: unknown): Response => {
+      if (res.headersSent || res.getHeader('Content-Encoding')) {
+        return origSend(body);
+      }
+      const ctype = String(res.getHeader('Content-Type') || '').toLowerCase();
+      const isCompressible =
+        !ctype ||
+        ctype.includes('text/') ||
+        ctype.includes('application/json') ||
+        ctype.includes('application/javascript') ||
+        ctype.includes('application/xml') ||
+        ctype.includes('image/svg+xml');
+      if (!isCompressible) {
+        return origSend(body);
+      }
+      const buf = Buffer.isBuffer(body)
+        ? body
+        : typeof body === 'string'
+          ? Buffer.from(body, 'utf-8')
+          : null;
+      if (!buf || buf.length < 1024) {
+        return origSend(body);
+      }
+      try {
+        const gz = zlib.gzipSync(buf, { level: 6 });
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Vary', 'Accept-Encoding');
+        res.removeHeader('Content-Length');
+        return origSend(gz);
+      } catch {
+        return origSend(body);
+      }
+    }) as Response['send'];
+    next();
+  });
+
   // Basic security headers (no X-Frame-Options so preview iframe works cleanly)
   app.use((_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
     next();
+  });
+
+  // Health & uptime check endpoint
+  app.get('/api/health', (_req: Request, res: Response) => {
+    res.json({
+      ok: true,
+      status: 'healthy',
+      uptimeSec: Math.round(process.uptime()),
+      timestamp: new Date().toISOString(),
+    });
   });
 
   // Dynamic robots.txt
@@ -1189,46 +1516,71 @@ async function startServer(): Promise<void> {
     res.type('text/plain').send(store.seoConfig.robotsTxt || DEFAULT_ROBOTS);
   });
 
-  // Dynamic sitemap.xml
+  // AI search & assistant discovery endpoints (public, auth-free)
+  app.get('/llms.txt', (_req: Request, res: Response) => {
+    res.type('text/plain; charset=utf-8').send(buildLlmsTxt(store.siteConfig, store.seoConfig, store.toolOverrides));
+  });
+
+  app.get('/llms-full.txt', (_req: Request, res: Response) => {
+    res.type('text/plain; charset=utf-8').send(buildLlmsFullTxt(store.siteConfig, store.seoConfig, store.toolOverrides));
+  });
+
+  app.get('/ai-index.json', (_req: Request, res: Response) => {
+    res.json(buildAiIndexJson(store.siteConfig, store.seoConfig, store.toolOverrides));
+  });
+
+  // IndexNow verification file route: /<key>.txt
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (req.method !== 'GET') {
+      next();
+      return;
+    }
+    const activeKey = (store.seoConfig.indexNowKey || process.env.INDEXNOW_KEY || '').trim();
+    if (activeKey && /^[a-zA-Z0-9-]{8,128}$/.test(activeKey) && req.path === `/${activeKey}.txt`) {
+      res.type('text/plain').send(activeKey);
+      return;
+    }
+    next();
+  });
+
+  // Dynamic XML sitemap (public pages + landing pages + guides + live tools with per-URL lastmod & priority)
   app.get('/sitemap.xml', (_req: Request, res: Response) => {
     const base = (store.seoConfig.canonicalBaseUrl || store.siteConfig.siteUrl || 'https://ilovetools.thardstudio.com').replace(
       /\/+$/,
       ''
     );
-    const lastmod = todayKey();
-    const staticRoutes = [
-      '/',
-      '/all-tools',
-      '/pdf-tools',
-      '/image-tools',
-      '/qr-tools',
-      '/url-tools',
-      '/text-tools',
-      '/developer-tools',
-      '/about',
-      '/contact',
-      '/privacy-policy',
-      '/terms-of-service',
-      '/cookie-policy',
-    ];
-    const allPaths = [...staticRoutes, ...store.seoConfig.sitemapToolPaths];
-    const urls = allPaths
-      .filter((p) => {
-        const slug = p.split('/').filter(Boolean).pop() || '';
-        const ov = store.toolOverrides[slug];
-        return !(ov && ov.enabled === false);
+    const resolvedEntriesMap = buildDefaultSitemapEntries(
+      store.toolOverrides,
+      store.seoConfig.sitemapEntries,
+      todayKey()
+    );
+    const allEntries = Object.values(resolvedEntriesMap).filter((entry) => entry.included !== false);
+
+    const ogImg = sanitizeOptionalUrl(store.seoConfig.ogImageUrl);
+    const resolvedOgImg = ogImg
+      ? ogImg.startsWith('/')
+        ? `${base}${ogImg}`
+        : ogImg
+      : '';
+
+    const urls = allEntries
+      .map((entry) => {
+        const formattedPriority = formatSitemapPriority(entry.priority);
+        const imageTag =
+          resolvedOgImg && (entry.path === '/' || entry.priority >= 0.9)
+            ? `\n    <image:image>\n      <image:loc>${escapeXml(resolvedOgImg)}</image:loc>\n      <image:title>${escapeXml(entry.label || store.siteConfig.brandName)}</image:title>\n    </image:image>`
+            : '';
+        return `  <url>
+    <loc>${escapeXml(`${base}${entry.path}`)}</loc>
+    <lastmod>${escapeXml(entry.lastmod)}</lastmod>
+    <changefreq>${escapeXml(entry.changefreq)}</changefreq>
+    <priority>${formattedPriority}</priority>${imageTag}
+  </url>`;
       })
-      .map(
-        (p) => `  <url>
-    <loc>${escapeXml(`${base}${p}`)}</loc>
-    <lastmod>${lastmod}</lastmod>
-    <changefreq>${p === '/' ? 'daily' : 'weekly'}</changefreq>
-    <priority>${p === '/' ? '1.0' : staticRoutes.includes(p) ? '0.8' : '0.9'}</priority>
-  </url>`
-      )
       .join('\n');
+
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
 ${urls}
 </urlset>`;
     res.type('application/xml').send(xml);
@@ -1248,21 +1600,56 @@ ${urls}
     res.redirect(302, found.targetUrl);
   });
 
-  // Public site configuration
+  // Public site configuration (never returns secrets or heavy admin sitemap tables)
   app.get('/api/config', (_req: Request, res: Response) => {
+    const { sitemapEntries: _omitEntries, sitemapToolPaths: _omitPaths, ...publicSeoConfig } = store.seoConfig;
     res.json({
       siteConfig: store.siteConfig,
-      seoConfig: store.seoConfig,
+      seoConfig: { ...publicSeoConfig, sitemapToolPaths: [] },
       adConfig: store.adConfig,
+      moreAppsConfig: store.moreAppsConfig,
       toolOverrides: store.toolOverrides,
       pages: store.pages,
     });
   });
 
-  // Public anonymized usage tracking
+  // Client runtime error telemetry endpoint
+  app.post('/api/client-error', (req: Request, res: Response) => {
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`client-error:${ip}`, 20, 60_000)) {
+      res.status(429).json({ error: 'Rate limit exceeded.' });
+      return;
+    }
+    const body = (req.body || {}) as Record<string, unknown>;
+    const message = typeof body.message === 'string' ? body.message.trim().slice(0, 300) : '';
+    const errPath = typeof body.path === 'string' ? body.path.trim().slice(0, 140) : '/';
+    const stack = typeof body.stack === 'string' ? body.stack.trim().slice(0, 800) : undefined;
+    if (!message) {
+      res.status(400).json({ error: 'Missing message.' });
+      return;
+    }
+    if (
+      message.includes('WebSocket closed without opened') ||
+      (stack && stack.includes('/@vite/client'))
+    ) {
+      res.json({ ok: true, ignored: true });
+      return;
+    }
+    appendErrorLog(qaFile, {
+      source: 'client',
+      level: 'error',
+      message,
+      path: errPath,
+      stack,
+    });
+    saveQaFile(QA_PATH, qaFile);
+    res.json({ ok: true });
+  });
+
+  // Public anonymized usage, pageview & ad telemetry
   app.post('/api/track', (req: Request, res: Response) => {
     const ip = getClientIp(req);
-    if (!checkRateLimit(`track:${ip}`, 120, 60_000)) {
+    if (!checkRateLimit(`track:${ip}`, 180, 60_000)) {
       res.status(429).json({ error: 'Rate limit exceeded.' });
       return;
     }
@@ -1272,10 +1659,59 @@ ${urls}
     if (!store.stats.daily[day]) {
       store.stats.daily[day] = { runs: 0, visits: 0, bytesIn: 0, bytesOut: 0 };
     }
+    if (!store.stats.dailyAds[day]) {
+      store.stats.dailyAds[day] = { impressions: 0, clicks: 0, pageViews: 0, sessions: 0 };
+    }
 
     if (type === 'visit') {
       store.stats.totalVisits += 1;
       store.stats.daily[day].visits += 1;
+      store.stats.dailyAds[day].sessions += 1;
+      saveStore(store);
+      res.json({ ok: true });
+      return;
+    }
+
+    if (type === 'pageview') {
+      const pagePath = typeof body.path === 'string' && body.path.startsWith('/') ? body.path.slice(0, 120) : '/';
+      if (pagePath === '/admin') {
+        res.json({ ok: true });
+        return;
+      }
+      const device =
+        body.device === 'Mobile' || body.device === 'Tablet' || body.device === 'Desktop'
+          ? body.device
+          : 'Desktop';
+      const referrer =
+        typeof body.referrer === 'string' && body.referrer.trim()
+          ? body.referrer.trim().replace(/[^a-zA-Z0-9.:_-]/g, '').slice(0, 60)
+          : 'Direct';
+      const countryRaw =
+        req.headers['cf-ipcountry'] ||
+        req.headers['x-vercel-ip-country'] ||
+        req.headers['x-country-code'] ||
+        'Unknown';
+      const country = String(Array.isArray(countryRaw) ? countryRaw[0] : countryRaw).trim().slice(0, 12) || 'Unknown';
+
+      store.stats.pageViews[pagePath] = (store.stats.pageViews[pagePath] || 0) + 1;
+      store.stats.deviceStats[device] = (store.stats.deviceStats[device] || 0) + 1;
+      store.stats.referrerStats[referrer] = (store.stats.referrerStats[referrer] || 0) + 1;
+      store.stats.countryStats[country] = (store.stats.countryStats[country] || 0) + 1;
+      store.stats.dailyAds[day].pageViews += 1;
+      saveStore(store);
+      res.json({ ok: true });
+      return;
+    }
+
+    if (type === 'ad_impression' || type === 'ad_click') {
+      const slotId = typeof body.slotId === 'string' ? body.slotId.replace(/[^a-z0-9_-]/gi, '').slice(0, 40) : 'unknown';
+      if (type === 'ad_impression') {
+        store.stats.dailyAds[day].impressions += 1;
+        store.stats.adImpressionsBySlot[slotId] = (store.stats.adImpressionsBySlot[slotId] || 0) + 1;
+      } else {
+        store.stats.dailyAds[day].clicks += 1;
+        store.stats.adClicksBySlot[slotId] = (store.stats.adClicksBySlot[slotId] || 0) + 1;
+      }
       saveStore(store);
       res.json({ ok: true });
       return;
@@ -1612,6 +2048,7 @@ ${urls}
       siteConfig: store.siteConfig,
       seoConfig: store.seoConfig,
       adConfig: store.adConfig,
+      moreAppsConfig: store.moreAppsConfig,
       toolOverrides: store.toolOverrides,
       shortLinks: store.shortLinks,
       pages: store.pages,
@@ -1629,6 +2066,19 @@ ${urls}
     const body = (req.body || {}) as Partial<ContentPageData>;
     const current = store.pages[key] || createDefaultPages()[key];
     store.pages[key] = sanitizeContentPage(body, current);
+    const routeByKey: Record<ContentPageKey, string> = {
+      about: '/about',
+      privacy: '/privacy-policy',
+      terms: '/terms-of-service',
+      cookies: '/cookie-policy',
+    };
+    const mappedPath = routeByKey[key];
+    if (store.seoConfig.sitemapEntries?.[mappedPath]) {
+      store.seoConfig.sitemapEntries[mappedPath] = {
+        ...store.seoConfig.sitemapEntries[mappedPath],
+        lastmod: todayKey(),
+      };
+    }
     saveStore(store);
     res.json({ ok: true, key, page: store.pages[key], pages: store.pages });
   });
@@ -1642,6 +2092,19 @@ ${urls}
     const key = rawKey as ContentPageKey;
     const fresh = createDefaultPages()[key];
     store.pages[key] = fresh;
+    const routeByKey: Record<ContentPageKey, string> = {
+      about: '/about',
+      privacy: '/privacy-policy',
+      terms: '/terms-of-service',
+      cookies: '/cookie-policy',
+    };
+    const mappedPath = routeByKey[key];
+    if (store.seoConfig.sitemapEntries?.[mappedPath]) {
+      store.seoConfig.sitemapEntries[mappedPath] = {
+        ...store.seoConfig.sitemapEntries[mappedPath],
+        lastmod: todayKey(),
+      };
+    }
     saveStore(store);
     res.json({ ok: true, key, page: fresh, pages: store.pages });
   });
@@ -1675,6 +2138,13 @@ ${urls}
   app.put('/api/admin/seo-config', requireAdmin, (req: Request, res: Response) => {
     const body = (req.body || {}) as Partial<SeoConfig>;
     const cur = store.seoConfig;
+    const sanitizedEntries =
+      body.sitemapEntries && typeof body.sitemapEntries === 'object'
+        ? buildDefaultSitemapEntries(store.toolOverrides, body.sitemapEntries, todayKey())
+        : buildDefaultSitemapEntries(store.toolOverrides, cur.sitemapEntries, todayKey());
+    const derivedToolPaths = Object.values(sanitizedEntries)
+      .filter((entry) => entry.type === 'tool' && entry.included)
+      .map((entry) => entry.path);
     store.seoConfig = {
       titleTemplate: typeof body.titleTemplate === 'string' ? body.titleTemplate.trim().slice(0, 80) : cur.titleTemplate,
       defaultTitle: typeof body.defaultTitle === 'string' && body.defaultTitle.trim() ? body.defaultTitle.trim().slice(0, 90) : cur.defaultTitle,
@@ -1690,13 +2160,112 @@ ${urls}
       googleVerification: typeof body.googleVerification === 'string' ? body.googleVerification.trim().slice(0, 120) : cur.googleVerification,
       bingVerification: typeof body.bingVerification === 'string' ? body.bingVerification.trim().slice(0, 120) : cur.bingVerification,
       yandexVerification: typeof body.yandexVerification === 'string' ? body.yandexVerification.trim().slice(0, 120) : cur.yandexVerification || '',
+      ga4MeasurementId:
+        typeof body.ga4MeasurementId === 'string'
+          ? body.ga4MeasurementId.trim().replace(/[^a-zA-Z0-9-]/g, '').slice(0, 24)
+          : cur.ga4MeasurementId || '',
+      indexNowKey:
+        typeof body.indexNowKey === 'string'
+          ? body.indexNowKey.trim().replace(/[^a-zA-Z0-9-]/g, '').slice(0, 128)
+          : cur.indexNowKey || '',
+      redirects: Array.isArray(body.redirects)
+        ? body.redirects
+            .slice(0, 100)
+            .filter(
+              (r): r is SeoRedirect =>
+                Boolean(r && typeof r === 'object' && typeof r.from === 'string' && typeof r.to === 'string')
+            )
+            .map((r) => ({
+              from: r.from.trim().startsWith('/') ? r.from.trim().slice(0, 160) : `/${r.from.trim().slice(0, 159)}`,
+              to: r.to.trim().startsWith('/') ? r.to.trim().slice(0, 160) : `/${r.to.trim().slice(0, 159)}`,
+              code: (r.code === 302 ? 302 : 301) as 301 | 302,
+            }))
+        : cur.redirects || [],
       robotsTxt: typeof body.robotsTxt === 'string' ? body.robotsTxt.slice(0, 4000) : cur.robotsTxt,
-      sitemapToolPaths: Array.isArray(body.sitemapToolPaths)
-        ? body.sitemapToolPaths.filter((p): p is string => typeof p === 'string' && p.startsWith('/'))
-        : cur.sitemapToolPaths,
+      sitemapToolPaths: derivedToolPaths,
+      sitemapEntries: sanitizedEntries,
     };
     saveStore(store);
     res.json({ ok: true, seoConfig: store.seoConfig });
+  });
+
+  // Sync sitemap entries (lastmod & priority) with all active tools, landing pages, guides, and static pages
+  app.post('/api/admin/seo/sync-sitemap', requireAdmin, (req: Request, res: Response) => {
+    const body = (req.body || {}) as { touchLastmod?: boolean; resetDefaults?: boolean };
+    const touchLastmod = Boolean(body.touchLastmod);
+    const resetDefaults = Boolean(body.resetDefaults);
+    const entries = buildDefaultSitemapEntries(
+      store.toolOverrides,
+      store.seoConfig.sitemapEntries,
+      todayKey(),
+      { touchLastmod, resetDefaults }
+    );
+    const liveToolPaths = Object.values(entries)
+      .filter((entry) => entry.type === 'tool' && entry.included)
+      .map((entry) => entry.path);
+    const totalIncluded = Object.values(entries).filter((entry) => entry.included).length;
+    store.seoConfig.sitemapEntries = entries;
+    store.seoConfig.sitemapToolPaths = liveToolPaths;
+    saveStore(store);
+    res.json({
+      ok: true,
+      count: totalIncluded,
+      toolCount: liveToolPaths.length,
+      sitemapToolPaths: liveToolPaths,
+      sitemapEntries: entries,
+    });
+  });
+
+  // Submit URLs to IndexNow (SSRF-safe: strictly targets api.indexnow.org and validates canonical origin)
+  app.post('/api/admin/seo/indexnow', requireAdmin, async (req: Request, res: Response) => {
+    const activeKey = (store.seoConfig.indexNowKey || process.env.INDEXNOW_KEY || '').trim();
+    if (!activeKey || !/^[a-zA-Z0-9-]{8,128}$/.test(activeKey)) {
+      res.status(400).json({ error: 'Configure an IndexNow key (8–128 alphanumeric/hyphen chars) first.' });
+      return;
+    }
+    const base = (store.seoConfig.canonicalBaseUrl || store.siteConfig.siteUrl || '').replace(/\/+$/, '');
+    let hostUrl: URL;
+    try {
+      hostUrl = new URL(base);
+    } catch {
+      res.status(400).json({ error: 'Invalid canonicalBaseUrl configured.' });
+      return;
+    }
+    const rawPaths = Array.isArray((req.body as { paths?: unknown[] })?.paths)
+      ? ((req.body as { paths?: unknown[] }).paths as unknown[]).filter((p): p is string => typeof p === 'string')
+      : ['/'];
+
+    const urlList = rawPaths
+      .slice(0, 50)
+      .map((p) => {
+        const clean = p.startsWith('/') ? p : `/${p}`;
+        return `${hostUrl.origin}${clean}`;
+      });
+
+    try {
+      const resp = await fetch('https://api.indexnow.org/indexnow', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify({
+          host: hostUrl.hostname,
+          key: activeKey,
+          keyLocation: `${hostUrl.origin}/${activeKey}.txt`,
+          urlList,
+        }),
+        signal: AbortSignal.timeout(7000),
+      });
+      res.json({
+        ok: resp.ok,
+        status: resp.status,
+        submittedCount: urlList.length,
+        keyLocation: `${hostUrl.origin}/${activeKey}.txt`,
+        message: resp.ok
+          ? `Submitted ${urlList.length} URL(s) to IndexNow (HTTP ${resp.status}).`
+          : `IndexNow responded with HTTP ${resp.status}. Ensure your domain serves /${activeKey}.txt publicly.`,
+      });
+    } catch (err) {
+      res.status(502).json({ error: err instanceof Error ? err.message : 'IndexNow request failed.' });
+    }
   });
 
   // Server-side AI SEO recommendations (protected, powered by Gemini Interactions API)
@@ -1898,11 +2467,274 @@ ${urls}
       adsenseClientId:
         typeof body.adsenseClientId === 'string' ? body.adsenseClientId.trim().slice(0, 40) : cur.adsenseClientId,
       showPlaceholders: body.showPlaceholders !== false,
+      estimatedEcpm:
+        typeof body.estimatedEcpm === 'number' && Number.isFinite(body.estimatedEcpm)
+          ? Math.max(0, Math.min(200, Math.round(body.estimatedEcpm * 100) / 100))
+          : cur.estimatedEcpm ?? 2.5,
+      consentModeEnabled: body.consentModeEnabled !== false,
       slots: nextSlots,
       customUnits: nextCustomUnits,
     };
     saveStore(store);
     res.json({ ok: true, adConfig: store.adConfig });
+  });
+
+  app.put('/api/admin/more-apps', requireAdmin, (req: Request, res: Response) => {
+    store.moreAppsConfig = sanitizeMoreAppsConfig(req.body, store.moreAppsConfig);
+    saveStore(store);
+    res.json({ ok: true, moreAppsConfig: store.moreAppsConfig });
+  });
+
+  // Advertising & traffic analytics report (supports date range + previous period comparison)
+  app.get('/api/admin/analytics/report', requireAdmin, (req: Request, res: Response) => {
+    const today = todayKey();
+    const parseDay = (raw: unknown, fallback: string) =>
+      typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : fallback;
+    const addDays = (iso: string, delta: number) => {
+      const d = new Date(`${iso}T00:00:00Z`);
+      d.setUTCDate(d.getUTCDate() + delta);
+      return d.toISOString().slice(0, 10);
+    };
+
+    const to = parseDay(req.query.to, today);
+    const from = parseDay(req.query.from, addDays(to, -6));
+    const startMs = new Date(`${from}T00:00:00Z`).getTime();
+    const endMs = new Date(`${to}T00:00:00Z`).getTime();
+    const spanDays = Math.max(1, Math.min(90, Math.round((endMs - startMs) / 86_400_000) + 1));
+    const effectiveFrom = addDays(to, -(spanDays - 1));
+    const prevTo = addDays(effectiveFrom, -1);
+    const prevFrom = addDays(prevTo, -(spanDays - 1));
+
+    const ecpm = Number(store.adConfig.estimatedEcpm ?? 2.5);
+    const summarizeRange = (rangeFrom: string, rangeTo: string) => {
+      const series: Array<{
+        date: string;
+        sessions: number;
+        pageViews: number;
+        runs: number;
+        impressions: number;
+        clicks: number;
+        ctr: number;
+        estimatedRevenue: number;
+      }> = [];
+      let sessions = 0;
+      let pageViews = 0;
+      let runs = 0;
+      let impressions = 0;
+      let clicks = 0;
+
+      for (let d = rangeFrom; d <= rangeTo; d = addDays(d, 1)) {
+        const baseDay = store.stats.daily[d] || { runs: 0, visits: 0, bytesIn: 0, bytesOut: 0 };
+        const adDay = store.stats.dailyAds[d] || { impressions: 0, clicks: 0, pageViews: 0, sessions: 0 };
+        const dSessions = Math.max(baseDay.visits || 0, adDay.sessions || 0);
+        const dPageViews = adDay.pageViews || 0;
+        const dImpr = adDay.impressions || 0;
+        const dClicks = adDay.clicks || 0;
+        const dCtr = dImpr > 0 ? Math.round((dClicks / dImpr) * 10000) / 100 : 0;
+        const dEstRev = Math.round(((dImpr / 1000) * ecpm) * 100) / 100;
+
+        sessions += dSessions;
+        pageViews += dPageViews;
+        runs += baseDay.runs || 0;
+        impressions += dImpr;
+        clicks += dClicks;
+
+        series.push({
+          date: d,
+          sessions: dSessions,
+          pageViews: dPageViews,
+          runs: baseDay.runs || 0,
+          impressions: dImpr,
+          clicks: dClicks,
+          ctr: dCtr,
+          estimatedRevenue: dEstRev,
+        });
+      }
+
+      const estimatedRevenue = Math.round(((impressions / 1000) * ecpm) * 100) / 100;
+      const ctr = impressions > 0 ? Math.round((clicks / impressions) * 10000) / 100 : 0;
+      const pageRpm = pageViews > 0 ? Math.round(((estimatedRevenue / pageViews) * 1000) * 100) / 100 : 0;
+      return {
+        sessions,
+        pageViews,
+        runs,
+        impressions,
+        clicks,
+        ctr,
+        estimatedRevenue,
+        pageRpm,
+        impressionRpm: ecpm,
+        series,
+      };
+    };
+
+    const current = summarizeRange(effectiveFrom, to);
+    const previous = summarizeRange(prevFrom, prevTo);
+    const topPages = Object.entries(store.stats.pageViews || {})
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 15)
+      .map(([p, views]) => ({ path: p, views }));
+    const topTools = Object.entries(store.stats.toolRuns || {})
+      .sort((a, b) => b[1].runs - a[1].runs)
+      .slice(0, 15)
+      .map(([toolId, stat]) => ({ toolId, ...stat }));
+
+    res.json({
+      from: effectiveFrom,
+      to,
+      prevFrom,
+      prevTo,
+      current,
+      previous,
+      topPages,
+      topTools,
+      devices: Object.entries(store.stats.deviceStats || {}).map(([name, count]) => ({ name, count })),
+      countries: Object.entries(store.stats.countryStats || {})
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 15)
+        .map(([name, count]) => ({ name, count })),
+      referrers: Object.entries(store.stats.referrerStats || {})
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 15)
+        .map(([name, count]) => ({ name, count })),
+      slotBreakdown: Object.entries(store.stats.adImpressionsBySlot || {}).map(([slotId, impr]) => {
+        const cl = store.stats.adClicksBySlot?.[slotId] || 0;
+        return {
+          slotId,
+          impressions: impr,
+          clicks: cl,
+          ctr: impr > 0 ? Math.round((cl / impr) * 10000) / 100 : 0,
+        };
+      }),
+      providerStatus: {
+        ga4MeasurementConfigured: Boolean((store.seoConfig.ga4MeasurementId || '').trim()),
+        ga4ApiConfigured: Boolean(process.env.GA4_PROPERTY_ID?.trim()),
+        adsensePublisherConfigured: Boolean((store.adConfig.adsenseClientId || '').trim()),
+        adsenseApiConfigured: Boolean(process.env.ADSENSE_ACCOUNT_ID?.trim()),
+        revenueLabel: 'Estimated from measured on-site viewport ad impressions × configured eCPM (not official AdSense payout)',
+      },
+    });
+  });
+
+  // QA Bug Finder, Monitoring & Safe Fix Rollback Endpoints
+  app.get('/api/admin/qa/state', requireAdmin, (_req: Request, res: Response) => {
+    res.json(qaFile.state);
+  });
+
+  app.post('/api/admin/qa/scan', requireAdmin, (_req: Request, res: Response) => {
+    const distDir = path.resolve(__dirname, 'dist');
+    const report = runServerQaScan({
+      store,
+      isProd: IS_PROD,
+      distDir,
+      lastBackupAt: qaFile.state.lastBackupAt,
+      errorLogsCount: qaFile.state.errorLogs.length,
+      adminAuthMode: getAdminAuthMode(),
+    });
+    qaFile.state.lastScan = report;
+    qaFile.state.monitorHistory.unshift({
+      checkedAt: report.scannedAt,
+      healthy: report.summary.critical === 0 && report.summary.high === 0,
+      score: report.score,
+      issuesCount: report.issues.length,
+    });
+    if (qaFile.state.monitorHistory.length > 30) {
+      qaFile.state.monitorHistory = qaFile.state.monitorHistory.slice(0, 30);
+    }
+    saveQaFile(QA_PATH, qaFile);
+    res.json({ ok: true, report, state: qaFile.state });
+  });
+
+  app.post('/api/admin/qa/apply-fix', requireAdmin, (req: Request, res: Response) => {
+    const body = (req.body || {}) as { actionId?: string; issueId?: string };
+    const actionId = typeof body.actionId === 'string' ? body.actionId.trim() : '';
+    const issueId = typeof body.issueId === 'string' ? body.issueId.trim() : actionId;
+    const outcome = applySafeQaFix({
+      store,
+      qaFile,
+      actionId,
+      issueId,
+      backupCallback: () => createStoreBackup(store),
+    });
+    if (!outcome.ok) {
+      res.status(400).json({ error: outcome.error });
+      return;
+    }
+    saveStore(store);
+    const distDir = path.resolve(__dirname, 'dist');
+    qaFile.state.lastScan = runServerQaScan({
+      store,
+      isProd: IS_PROD,
+      distDir,
+      lastBackupAt: qaFile.state.lastBackupAt,
+      errorLogsCount: qaFile.state.errorLogs.length,
+      adminAuthMode: getAdminAuthMode(),
+    });
+    saveQaFile(QA_PATH, qaFile);
+    res.json({
+      ok: true,
+      record: outcome.record,
+      seoConfig: store.seoConfig,
+      adConfig: store.adConfig,
+      state: qaFile.state,
+    });
+  });
+
+  app.post('/api/admin/qa/rollback', requireAdmin, (req: Request, res: Response) => {
+    const fixId = typeof (req.body as { fixId?: string })?.fixId === 'string' ? (req.body as { fixId: string }).fixId.trim() : '';
+    const outcome = rollbackQaFix({ store, qaFile, fixId });
+    if (!outcome.ok) {
+      res.status(400).json({ error: outcome.error });
+      return;
+    }
+    saveStore(store);
+    const distDir = path.resolve(__dirname, 'dist');
+    qaFile.state.lastScan = runServerQaScan({
+      store,
+      isProd: IS_PROD,
+      distDir,
+      lastBackupAt: qaFile.state.lastBackupAt,
+      errorLogsCount: qaFile.state.errorLogs.length,
+      adminAuthMode: getAdminAuthMode(),
+    });
+    saveQaFile(QA_PATH, qaFile);
+    res.json({
+      ok: true,
+      record: outcome.record,
+      seoConfig: store.seoConfig,
+      adConfig: store.adConfig,
+      state: qaFile.state,
+    });
+  });
+
+  app.post('/api/admin/qa/client-audit', requireAdmin, (req: Request, res: Response) => {
+    const body = (req.body || {}) as { findings?: Array<{ level?: string; message?: string; path?: string }> };
+    const findings = Array.isArray(body.findings) ? body.findings.slice(0, 20) : [];
+    for (const f of findings) {
+      if (f && typeof f.message === 'string' && f.message.trim()) {
+        appendErrorLog(qaFile, {
+          source: 'monitor',
+          level: f.level === 'error' ? 'error' : 'warn',
+          message: f.message.trim().slice(0, 300),
+          path: typeof f.path === 'string' ? f.path.slice(0, 120) : '/',
+        });
+      }
+    }
+    saveQaFile(QA_PATH, qaFile);
+    res.json({ ok: true, state: qaFile.state });
+  });
+
+  app.post('/api/admin/qa/clear-logs', requireAdmin, (_req: Request, res: Response) => {
+    qaFile.state.errorLogs = [];
+    saveQaFile(QA_PATH, qaFile);
+    res.json({ ok: true, state: qaFile.state });
+  });
+
+  app.post('/api/admin/backup/create', requireAdmin, (_req: Request, res: Response) => {
+    const ts = createStoreBackup(store);
+    qaFile.state.lastBackupAt = ts;
+    saveQaFile(QA_PATH, qaFile);
+    res.json({ ok: true, lastBackupAt: ts });
   });
 
   app.put('/api/admin/tools', requireAdmin, (req: Request, res: Response) => {
@@ -1911,6 +2743,8 @@ ${urls}
       res.status(400).json({ error: 'Invalid toolOverrides payload.' });
       return;
     }
+    const prevTools = getEffectiveToolsList(store.toolOverrides);
+    const prevById = new Map(prevTools.map((t) => [t.id, t]));
     const clean: Record<string, ToolOverride> = {};
     for (const [key, val] of Object.entries(incoming)) {
       if (!/^[a-z0-9-]{2,64}$/.test(key) || !val || typeof val !== 'object') continue;
@@ -1925,8 +2759,36 @@ ${urls}
       };
     }
     store.toolOverrides = clean;
+    const today = todayKey();
+    const nextTools = getEffectiveToolsList(clean);
+    const syncedEntries = buildDefaultSitemapEntries(
+      clean,
+      store.seoConfig.sitemapEntries,
+      today
+    );
+    for (const tool of nextTools) {
+      if (!tool.enabled || tool.comingSoon) continue;
+      const before = prevById.get(tool.id);
+      const changed =
+        !before ||
+        before.enabled !== tool.enabled ||
+        before.name !== tool.name ||
+        before.shortDescription !== tool.shortDescription ||
+        before.seoTitle !== tool.seoTitle ||
+        before.seoDescription !== tool.seoDescription;
+      if (changed && syncedEntries[tool.path]) {
+        syncedEntries[tool.path] = {
+          ...syncedEntries[tool.path],
+          lastmod: today,
+        };
+      }
+    }
+    store.seoConfig.sitemapEntries = syncedEntries;
+    store.seoConfig.sitemapToolPaths = Object.values(syncedEntries)
+      .filter((entry) => entry.type === 'tool' && entry.included)
+      .map((entry) => entry.path);
     saveStore(store);
-    res.json({ ok: true, toolOverrides: store.toolOverrides });
+    res.json({ ok: true, toolOverrides: store.toolOverrides, seoConfig: store.seoConfig });
   });
 
   app.patch('/api/admin/shortener/:code', requireAdmin, (req: Request, res: Response) => {
@@ -1965,6 +2827,13 @@ ${urls}
       daily: {},
       toolRuns: {},
       recentEvents: [],
+      pageViews: {},
+      deviceStats: {},
+      countryStats: {},
+      referrerStats: {},
+      dailyAds: {},
+      adImpressionsBySlot: {},
+      adClicksBySlot: {},
     };
     saveStore(store);
     res.json({ ok: true, stats: store.stats });
@@ -2030,23 +2899,191 @@ ${urls}
     res.status(404).json({ error: 'API endpoint not found.' });
   });
 
+  // Helper to inject per-route SEO tags, canonicals, JSON-LD & semantic <noscript> HTML
+  function injectRouteSeoHtml(templateHtml: string, reqPath: string): { html: string; status: number } {
+    const resolved = resolveRouteSeo(
+      reqPath,
+      store.siteConfig,
+      store.seoConfig,
+      store.toolOverrides,
+      store.pages
+    );
+    const base = (store.seoConfig.canonicalBaseUrl || store.siteConfig.siteUrl || 'https://ilovetools.thardstudio.com').replace(/\/+$/, '');
+    const canonicalUrl = `${base}${resolved.canonicalPath === '/' ? '/' : resolved.canonicalPath}`;
+    const esc = (s: string) =>
+      s
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    const extraHeadTags: string[] = [
+      `<meta name="robots" content="${resolved.noIndex ? 'noindex, nofollow' : 'index, follow'}" />`,
+      `<link rel="canonical" href="${esc(canonicalUrl)}" />`,
+      `<meta property="og:title" content="${esc(resolved.title)}" />`,
+      `<meta property="og:description" content="${esc(resolved.description)}" />`,
+      `<meta property="og:url" content="${esc(canonicalUrl)}" />`,
+      `<meta name="twitter:title" content="${esc(resolved.title)}" />`,
+      `<meta name="twitter:description" content="${esc(resolved.description)}" />`,
+    ];
+    if (store.seoConfig.googleVerification) {
+      extraHeadTags.push(`<meta name="google-site-verification" content="${esc(store.seoConfig.googleVerification)}" />`);
+    }
+    if (store.seoConfig.bingVerification) {
+      extraHeadTags.push(`<meta name="msvalidate.01" content="${esc(store.seoConfig.bingVerification)}" />`);
+    }
+    if (store.seoConfig.yandexVerification) {
+      extraHeadTags.push(`<meta name="yandex-verification" content="${esc(store.seoConfig.yandexVerification)}" />`);
+    }
+    if (resolved.structuredData.length > 0) {
+      const ldPayload =
+        resolved.structuredData.length === 1
+          ? { '@context': 'https://schema.org', ...resolved.structuredData[0] }
+          : { '@context': 'https://schema.org', '@graph': resolved.structuredData };
+      const safeJsonLd = JSON.stringify(ldPayload).replace(/</g, '\\u003c');
+      extraHeadTags.push(`<script id="ilovetools-ssr-ldjson" type="application/ld+json">${safeJsonLd}</script>`);
+    }
+
+    let html = templateHtml.replace(/<title>[\s\S]*?<\/title>/i, `<title>${esc(resolved.title)}</title>`);
+    html = html.replace(
+      /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="description" content="${esc(resolved.description)}" />`
+    );
+    html = html.replace('</head>', `${extraHeadTags.join('\n  ')}\n</head>`);
+
+    if (!resolved.noIndex) {
+      const noscriptFallback = `<noscript><main style="max-width:920px;margin:2rem auto;padding:1rem;font-family:system-ui,sans-serif"><h1>${esc(
+        resolved.h1
+      )}</h1><p>${esc(
+        resolved.bodySummary
+      )}</p><nav><a href="/directory">Tools Directory</a> · <a href="/pdf-tools">PDF Tools</a> · <a href="/image-tools">Image Tools</a> · <a href="/guides">Guides</a></nav></main></noscript>`;
+      html = html.replace('<div id="root"></div>', `<div id="root"></div>\n    ${noscriptFallback}`);
+    }
+    return { html, status: resolved.status };
+  }
+
+  // Configured SEO 301/302 redirects middleware
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (req.method !== 'GET') {
+      next();
+      return;
+    }
+    const clean = req.path !== '/' ? req.path.replace(/\/+$/, '') : '/';
+    const match = (store.seoConfig.redirects || []).find((r) => r.from === clean);
+    if (match && match.to && match.to !== clean) {
+      res.redirect(match.code === 302 ? 302 : 301, match.to);
+      return;
+    }
+    next();
+  });
+
   if (!IS_PROD) {
     const vite = await createViteServer({
       server: { middlewareMode: true },
-      appType: 'spa',
+      appType: 'custom',
     });
     app.use(vite.middlewares);
+    app.use(async (req: Request, res: Response, next: NextFunction) => {
+      if (req.method !== 'GET' || !req.accepts('html')) {
+        next();
+        return;
+      }
+      try {
+        const templatePath = path.resolve(__dirname, 'index.html');
+        const rawTemplate = fs.readFileSync(templatePath, 'utf-8');
+        const transformed = await vite.transformIndexHtml(req.originalUrl, rawTemplate);
+        const injected = injectRouteSeoHtml(transformed, req.path);
+        res.status(injected.status).type('text/html').send(injected.html);
+      } catch (err) {
+        next(err);
+      }
+    });
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir, { index: false }));
-    app.use((req: Request, res: Response) => {
+    const cachedTemplate = fs.existsSync(path.resolve(distDir, 'index.html'))
+      ? fs.readFileSync(path.resolve(distDir, 'index.html'), 'utf-8')
+      : '';
+    app.use(
+      '/assets',
+      express.static(path.resolve(distDir, 'assets'), {
+        maxAge: '365d',
+        immutable: true,
+        etag: true,
+      })
+    );
+    app.use(
+      express.static(distDir, {
+        index: false,
+        maxAge: '1h',
+        etag: true,
+      })
+    );
+    app.use((req: Request, res: Response, next: NextFunction) => {
       if (req.path.startsWith('/api/')) {
         res.status(404).json({ error: 'Not found' });
         return;
       }
-      res.sendFile(path.resolve(distDir, 'index.html'));
+      try {
+        const rawTemplate =
+          cachedTemplate || fs.readFileSync(path.resolve(distDir, 'index.html'), 'utf-8');
+        const injected = injectRouteSeoHtml(rawTemplate, req.path);
+        res.status(injected.status).type('text/html').send(injected.html);
+      } catch (err) {
+        next(err);
+      }
     });
   }
+
+  // Server 5xx error logging handler
+  app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+    const message = err instanceof Error ? err.message : 'Unexpected server error';
+    appendErrorLog(qaFile, {
+      source: 'server',
+      level: 'error',
+      message: message.slice(0, 300),
+      path: req.path,
+      stack: err instanceof Error && err.stack ? err.stack.slice(0, 800) : undefined,
+    });
+    saveQaFile(QA_PATH, qaFile);
+    if (res.headersSent) return;
+    if (req.path.startsWith('/api/')) {
+      res.status(500).json({ error: 'Internal server error.' });
+    } else {
+      res.status(500).type('text/plain').send('Internal Server Error');
+    }
+  });
+
+  // Periodic background health check & backup snapshot (every 6 hours + initial check)
+  const runBackgroundCheck = () => {
+    try {
+      const backupTs = createStoreBackup(store);
+      qaFile.state.lastBackupAt = backupTs;
+      const distDir = path.resolve(__dirname, 'dist');
+      const report = runServerQaScan({
+        store,
+        isProd: IS_PROD,
+        distDir,
+        lastBackupAt: backupTs,
+        errorLogsCount: qaFile.state.errorLogs.length,
+        adminAuthMode: getAdminAuthMode(),
+      });
+      qaFile.state.lastScan = report;
+      qaFile.state.monitorHistory.unshift({
+        checkedAt: report.scannedAt,
+        healthy: report.summary.critical === 0 && report.summary.high === 0,
+        score: report.score,
+        issuesCount: report.issues.length,
+      });
+      if (qaFile.state.monitorHistory.length > 30) {
+        qaFile.state.monitorHistory = qaFile.state.monitorHistory.slice(0, 30);
+      }
+      saveQaFile(QA_PATH, qaFile);
+    } catch {
+      // keep background monitor non-fatal
+    }
+  };
+  setTimeout(runBackgroundCheck, 8000).unref();
+  setInterval(runBackgroundCheck, 6 * 60 * 60 * 1000).unref();
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`iLoveTools server running on http://localhost:${PORT}`);

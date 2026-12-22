@@ -3,18 +3,58 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { lazy, Suspense } from 'react';
+import { ConsentBanner } from './components/ConsentBanner';
 import { Footer } from './components/Footer';
 import { Navbar } from './components/Navbar';
-import { SearchModal } from './components/SearchModal';
+import { SeoHead } from './components/SeoHead';
 import { AppProvider, useApp } from './context/AppContext';
-import { AdminPage } from './pages/AdminPage';
-import { CategoryPage } from './pages/CategoryPage';
 import { HomePage } from './pages/HomePage';
-import { AboutPage, ContactPage, LegalPage } from './pages/InfoPages';
-import { ToolPage } from './pages/ToolPage';
+
+const SearchModal = lazy(() =>
+  import('./components/SearchModal').then((m) => ({ default: m.SearchModal }))
+);
+const AdminPage = lazy(() =>
+  import('./pages/AdminPage').then((m) => ({ default: m.AdminPage }))
+);
+const CategoryPage = lazy(() =>
+  import('./pages/CategoryPage').then((m) => ({ default: m.CategoryPage }))
+);
+const AboutPage = lazy(() =>
+  import('./pages/InfoPages').then((m) => ({ default: m.AboutPage }))
+);
+const ContactPage = lazy(() =>
+  import('./pages/InfoPages').then((m) => ({ default: m.ContactPage }))
+);
+const LegalPage = lazy(() =>
+  import('./pages/InfoPages').then((m) => ({ default: m.LegalPage }))
+);
+const DirectoryPage = lazy(() =>
+  import('./pages/LandingGuidesPages').then((m) => ({ default: m.DirectoryPage }))
+);
+const GuideDetailPage = lazy(() =>
+  import('./pages/LandingGuidesPages').then((m) => ({ default: m.GuideDetailPage }))
+);
+const GuidesListPage = lazy(() =>
+  import('./pages/LandingGuidesPages').then((m) => ({ default: m.GuidesListPage }))
+);
+const LandingCategoryPage = lazy(() =>
+  import('./pages/LandingGuidesPages').then((m) => ({ default: m.LandingCategoryPage }))
+);
+const ToolPage = lazy(() =>
+  import('./pages/ToolPage').then((m) => ({ default: m.ToolPage }))
+);
+
+function RouteFallback() {
+  return (
+    <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8 py-16 min-h-[60vh] flex items-center justify-center">
+      <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#2563EB] border-t-transparent" aria-label="Loading page" />
+    </div>
+  );
+}
 
 function AppRouter() {
-  const { pathname, tools, siteConfig, navigate } = useApp();
+  const { pathname, tools, siteConfig, navigate, searchOpen } = useApp();
   const cleanPath = pathname !== '/' ? pathname.replace(/\/+$/, '') : '/';
 
   let page: React.ReactNode;
@@ -26,6 +66,16 @@ function AppRouter() {
     page = <CategoryPage category="pdf" />;
   } else if (cleanPath === '/image-tools') {
     page = <CategoryPage category="image" />;
+  } else if (cleanPath === '/image-to-pdf') {
+    page = <LandingCategoryPage path="/image-to-pdf" />;
+  } else if (cleanPath === '/pdf-to-image') {
+    page = <LandingCategoryPage path="/pdf-to-image" />;
+  } else if (cleanPath === '/directory') {
+    page = <DirectoryPage />;
+  } else if (cleanPath === '/guides') {
+    page = <GuidesListPage />;
+  } else if (cleanPath.startsWith('/guides/')) {
+    page = <GuideDetailPage slug={cleanPath.slice('/guides/'.length)} />;
   } else if (cleanPath === '/qr-tools') {
     page = <CategoryPage category="qr" />;
   } else if (cleanPath === '/url-tools') {
@@ -47,7 +97,9 @@ function AppRouter() {
   } else if (cleanPath === '/admin') {
     return (
       <div className="min-h-screen bg-[#F9FAFB] text-[#111827] dark:bg-[#0B1120] dark:text-[#F1F5F9]">
-        <AdminPage />
+        <Suspense fallback={<RouteFallback />}>
+          <AdminPage />
+        </Suspense>
       </div>
     );
   } else {
@@ -56,7 +108,13 @@ function AppRouter() {
       page = <ToolPage tool={tool} />;
     } else {
       page = (
-        <div className="mx-auto max-w-lg px-4 py-20 text-center">
+        <div className="mx-auto max-w-lg px-4 py-12 text-center">
+          <SeoHead
+            title="Page Not Found"
+            description="The requested page or tool could not be found on iLoveTools."
+            canonicalPath={cleanPath}
+            noIndex
+          />
           <p className="font-mono text-xs font-semibold text-[var(--brand-accent,#2563EB)]">404</p>
           <h1 className="mt-2 font-display text-3xl font-bold text-[#111827] dark:text-white">Page not found</h1>
           <p className="mt-2 text-sm text-[#64748B] dark:text-slate-400">
@@ -82,9 +140,16 @@ function AppRouter() {
           {siteConfig.maintenanceMessage}
         </div>
       )}
-      <main className="flex-1">{page}</main>
+      <main className="flex-1">
+        <Suspense fallback={<RouteFallback />}>{page}</Suspense>
+      </main>
       <Footer />
-      <SearchModal />
+      {searchOpen && (
+        <Suspense fallback={null}>
+          <SearchModal />
+        </Suspense>
+      )}
+      <ConsentBanner />
     </div>
   );
 }

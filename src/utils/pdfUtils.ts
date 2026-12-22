@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
+import { PDFDocument, PDFHexString, PDFName, PDFString, StandardFonts, degrees, rgb } from 'pdf-lib';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
@@ -313,6 +313,276 @@ export async function addWatermarkToPdf(
   return bytesToPdfBlob(out);
 }
 
+export type WatermarkPosition =
+  | 'top-left'
+  | 'top-center'
+  | 'top-right'
+  | 'middle-left'
+  | 'center'
+  | 'middle-right'
+  | 'bottom-left'
+  | 'bottom-center'
+  | 'bottom-right'
+  | 'tile';
+
+export type WatermarkFontKey = 'helvetica-bold' | 'helvetica' | 'times-bold' | 'courier-bold';
+
+export type WatermarkPageScope = 'all' | 'first' | 'last' | 'odd' | 'even' | 'range';
+
+export interface PreparedWatermarkImage {
+  bytes: Uint8Array;
+  kind: 'png' | 'jpg';
+  width: number;
+  height: number;
+}
+
+export interface BatchWatermarkOptions {
+  mode: 'text' | 'image';
+  // Text options
+  text: string;
+  font: WatermarkFontKey;
+  fontSize: number;
+  color: string;
+  // Image options
+  image?: PreparedWatermarkImage | null;
+  imageScalePct: number; // % of page width (5 - 100)
+  // Common options
+  opacity: number; // 0.05 - 1
+  angle: number; // -90 to 90 degrees (CCW, matching pdf-lib)
+  position: WatermarkPosition;
+  margin: number; // points from edge
+  tileSpacing: number; // multiplier gap in points between repeated tiles
+  pageScope: WatermarkPageScope;
+  customPages?: number[]; // 1-based page numbers when pageScope === 'range'
+}
+
+export async function prepareWatermarkImage(file: File): Promise<PreparedWatermarkImage> {
+  const isJpeg = file.type === 'image/jpeg' || /\.jpe?g$/i.test(file.name);
+  const isPng = file.type === 'image/png' || /\.png$/i.test(file.name);
+
+  // Decode dimensions reliably via HTMLImageElement
+  const url = URL.createObjectURL(file);
+  try {
+    const imgEl = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error(`Unable to decode watermark image: ${file.name}`));
+      el.src = url;
+    });
+
+    if (isPng || isJpeg) {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      return {
+        bytes,
+        kind: isPng ? 'png' : 'jpg',
+        width: imgEl.naturalWidth || 1,
+        height: imgEl.naturalHeight || 1,
+      };
+    }
+
+    // Normalize WebP, GIF, SVG, etc. to PNG via canvas
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, imgEl.naturalWidth || 512);
+    canvas.height = Math.max(1, imgEl.naturalHeight || 512);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas context unavailable for image normalization.');
+    ctx.drawImage(imgEl, 0, 0, canvas.width, canvas.height);
+    const pngBlob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG conversion failed.'))), 'image/png');
+    });
+    return {
+      bytes: new Uint8Array(await pngBlob.arrayBuffer()),
+      kind: 'png',
+      width: canvas.width,
+      height: canvas.height,
+    };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function getRotatedOrigin(
+  cx: number,
+  cy: number,
+  boxW: number,
+  boxH: number,
+  angleDeg: number
+): { x: number; y: number } {
+  const rad = (angleDeg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const dx = (boxW / 2) * cos - (boxH / 2) * sin;
+  const dy = (boxW / 2) * sin + (boxH / 2) * cos;
+  return { x: cx - dx, y: cy - dy };
+}
+
+function getAnchorCenter(
+  pageW: number,
+  pageH: number,
+  boxW: number,
+  boxH: number,
+  position: Exclude<WatermarkPosition, 'tile'>,
+  margin: number
+): { cx: number; cy: number } {
+  const halfW = boxW / 2;
+  const halfH = boxH / 2;
+  let cx = pageW / 2;
+  let cy = pageH / 2;
+
+  if (position.includes('left')) cx = Math.min(pageW / 2, margin + halfW);
+  if (position.includes('right')) cx = Math.max(pageW / 2, pageW - margin - halfW);
+  if (position.includes('top')) cy = Math.max(pageH / 2, pageH - margin - halfH);
+  if (position.includes('bottom')) cy = Math.min(pageH / 2, margin + halfH);
+
+  return { cx, cy };
+}
+
+function shouldStampPage(
+  pageNumber: number,
+  totalPages: number,
+  scope: WatermarkPageScope,
+  customSet: Set<number> | null
+): boolean {
+  switch (scope) {
+    case 'first':
+      return pageNumber === 1;
+    case 'last':
+      return pageNumber === totalPages;
+    case 'odd':
+      return pageNumber % 2 === 1;
+    case 'even':
+      return pageNumber % 2 === 0;
+    case 'range':
+      return customSet ? customSet.has(pageNumber) : true;
+    case 'all':
+    default:
+      return true;
+  }
+}
+
+export async function applyBatchWatermarkToPdf(
+  file: File,
+  options: BatchWatermarkOptions,
+  onProgress?: (pct: number) => void
+): Promise<{ blob: Blob; stampedPages: number; totalPages: number }> {
+  const bytes = await readPdfBytes(file);
+  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+  const pages = doc.getPages();
+  const totalPages = pages.length;
+
+  const fontMap: Record<WatermarkFontKey, StandardFonts> = {
+    'helvetica-bold': StandardFonts.HelveticaBold,
+    helvetica: StandardFonts.Helvetica,
+    'times-bold': StandardFonts.TimesRomanBold,
+    'courier-bold': StandardFonts.CourierBold,
+  };
+
+  let embeddedFont = null;
+  let embeddedImg = null;
+  const [r, g, b] = hexToRgb01(options.color);
+  const textContent = options.text.trim() || 'CONFIDENTIAL';
+
+  if (options.mode === 'text') {
+    embeddedFont = await doc.embedFont(fontMap[options.font] || StandardFonts.HelveticaBold);
+  } else if (options.image) {
+    embeddedImg =
+      options.image.kind === 'png'
+        ? await doc.embedPng(options.image.bytes)
+        : await doc.embedJpg(options.image.bytes);
+  } else {
+    throw new Error('Please upload a watermark image first.');
+  }
+
+  const customSet =
+    options.pageScope === 'range' && options.customPages && options.customPages.length > 0
+      ? new Set(options.customPages)
+      : null;
+
+  let stampedPages = 0;
+
+  for (let i = 0; i < totalPages; i += 1) {
+    const pageNumber = i + 1;
+    if (shouldStampPage(pageNumber, totalPages, options.pageScope, customSet)) {
+      const page = pages[i];
+      const { width: pageW, height: pageH } = page.getSize();
+      const rot = degrees(options.angle);
+
+      if (options.mode === 'text' && embeddedFont) {
+        const boxW = embeddedFont.widthOfTextAtSize(textContent, options.fontSize);
+        const boxH = embeddedFont.heightAtSize(options.fontSize, { descender: false });
+        const textOpts = {
+          size: options.fontSize,
+          font: embeddedFont,
+          color: rgb(r, g, b),
+          opacity: options.opacity,
+          rotate: rot,
+        };
+
+        if (options.position === 'tile') {
+          const stepX = Math.max(boxW + options.tileSpacing, 120);
+          const stepY = Math.max(boxH + options.tileSpacing, 90);
+          let rowIdx = 0;
+          for (let cy = stepY * 0.4; cy < pageH + stepY * 0.5; cy += stepY) {
+            const offset = rowIdx % 2 === 1 ? stepX / 2 : 0;
+            for (let cx = -stepX * 0.5 + offset; cx < pageW + stepX * 0.5; cx += stepX) {
+              const { x, y } = getRotatedOrigin(cx, cy, boxW, boxH, options.angle);
+              page.drawText(textContent, { ...textOpts, x, y });
+            }
+            rowIdx += 1;
+          }
+        } else {
+          const { cx, cy } = getAnchorCenter(pageW, pageH, boxW, boxH, options.position, options.margin);
+          const { x, y } = getRotatedOrigin(cx, cy, boxW, boxH, options.angle);
+          page.drawText(textContent, { ...textOpts, x, y });
+        }
+      } else if (options.mode === 'image' && embeddedImg) {
+        const targetW = Math.max(12, (pageW * options.imageScalePct) / 100);
+        const aspect = embeddedImg.height / Math.max(1, embeddedImg.width);
+        const targetH = Math.max(12, targetW * aspect);
+
+        if (options.position === 'tile') {
+          const stepX = Math.max(targetW + options.tileSpacing, 110);
+          const stepY = Math.max(targetH + options.tileSpacing, 110);
+          let rowIdx = 0;
+          for (let cy = stepY * 0.45; cy < pageH + stepY * 0.5; cy += stepY) {
+            const offset = rowIdx % 2 === 1 ? stepX / 2 : 0;
+            for (let cx = -stepX * 0.5 + offset; cx < pageW + stepX * 0.5; cx += stepX) {
+              const { x, y } = getRotatedOrigin(cx, cy, targetW, targetH, options.angle);
+              page.drawImage(embeddedImg, {
+                x,
+                y,
+                width: targetW,
+                height: targetH,
+                opacity: options.opacity,
+                rotate: rot,
+              });
+            }
+            rowIdx += 1;
+          }
+        } else {
+          const { cx, cy } = getAnchorCenter(pageW, pageH, targetW, targetH, options.position, options.margin);
+          const { x, y } = getRotatedOrigin(cx, cy, targetW, targetH, options.angle);
+          page.drawImage(embeddedImg, {
+            x,
+            y,
+            width: targetW,
+            height: targetH,
+            opacity: options.opacity,
+            rotate: rot,
+          });
+        }
+      }
+      stampedPages += 1;
+    }
+
+    onProgress?.(Math.round(((i + 1) / Math.max(1, totalPages)) * 100));
+  }
+
+  const out = await doc.save({ useObjectStreams: true });
+  return { blob: bytesToPdfBlob(out), stampedPages, totalPages };
+}
+
+
 export async function cropPdf(
   file: File,
   margins: { top: number; right: number; bottom: number; left: number }
@@ -368,6 +638,172 @@ export async function updatePdfMetadata(
   doc.setKeywords(meta.keywords ? meta.keywords.split(',').map((k) => k.trim()).filter(Boolean) : []);
   doc.setCreator(meta.creator);
   doc.setProducer(meta.producer);
+  const out = await doc.save({ useObjectStreams: true });
+  return bytesToPdfBlob(out);
+}
+
+export interface AdvancedPdfMetadata {
+  title: string;
+  author: string;
+  subject: string;
+  keywords: string;
+  creator: string;
+  producer: string;
+  language: string;
+  creationDate: string; // 'YYYY-MM-DDTHH:mm' local input string or ''
+  modificationDate: string; // 'YYYY-MM-DDTHH:mm' local input string or ''
+  showInWindowTitleBar: boolean;
+  stripXmpMetadata: boolean;
+  hasXmpMetadata: boolean;
+  pageCount: number;
+}
+
+function toDatetimeLocalValue(d: Date | undefined): string {
+  if (!d || Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function safeCall<T>(fn: () => T, fallback: T): T {
+  try {
+    return fn();
+  } catch {
+    return fallback;
+  }
+}
+
+export async function readAdvancedPdfMetadata(file: File): Promise<AdvancedPdfMetadata> {
+  const bytes = await readPdfBytes(file);
+  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+
+  let language = '';
+  try {
+    const langObj = doc.catalog.lookup(PDFName.of('Lang'));
+    if (langObj instanceof PDFString || langObj instanceof PDFHexString) {
+      language = langObj.decodeText();
+    }
+  } catch {
+    language = '';
+  }
+
+  let showInWindowTitleBar = false;
+  try {
+    showInWindowTitleBar = Boolean(doc.catalog.getViewerPreferences()?.getDisplayDocTitle());
+  } catch {
+    showInWindowTitleBar = false;
+  }
+
+  let hasXmpMetadata = false;
+  try {
+    hasXmpMetadata = Boolean(doc.catalog.lookup(PDFName.of('Metadata')));
+  } catch {
+    hasXmpMetadata = false;
+  }
+
+  return {
+    title: safeCall(() => doc.getTitle() || '', ''),
+    author: safeCall(() => doc.getAuthor() || '', ''),
+    subject: safeCall(() => doc.getSubject() || '', ''),
+    keywords: safeCall(() => doc.getKeywords() || '', ''),
+    creator: safeCall(() => doc.getCreator() || '', ''),
+    producer: safeCall(() => doc.getProducer() || '', ''),
+    language,
+    creationDate: toDatetimeLocalValue(safeCall(() => doc.getCreationDate(), undefined)),
+    modificationDate: toDatetimeLocalValue(safeCall(() => doc.getModificationDate(), undefined)),
+    showInWindowTitleBar,
+    stripXmpMetadata: false,
+    hasXmpMetadata,
+    pageCount: doc.getPageCount(),
+  };
+}
+
+export async function applyAdvancedPdfMetadata(
+  file: File,
+  meta: Omit<AdvancedPdfMetadata, 'hasXmpMetadata' | 'pageCount'>
+): Promise<Blob> {
+  const bytes = await readPdfBytes(file);
+  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+
+  const infoDict = (doc as unknown as { getInfoDict: () => { delete: (k: PDFName) => void } }).getInfoDict();
+
+  if (meta.title.trim()) {
+    doc.setTitle(meta.title, { showInWindowTitleBar: meta.showInWindowTitleBar });
+  } else {
+    infoDict.delete(PDFName.of('Title'));
+    if (meta.showInWindowTitleBar) {
+      doc.setTitle('', { showInWindowTitleBar: true });
+    }
+  }
+  if (!meta.showInWindowTitleBar) {
+    try {
+      doc.catalog.getViewerPreferences()?.setDisplayDocTitle(false);
+    } catch {
+      // Ignore if ViewerPreferences dictionary is absent or immutable
+    }
+  }
+
+  if (meta.author.trim()) {
+    doc.setAuthor(meta.author);
+  } else {
+    infoDict.delete(PDFName.of('Author'));
+  }
+
+  if (meta.subject.trim()) {
+    doc.setSubject(meta.subject);
+  } else {
+    infoDict.delete(PDFName.of('Subject'));
+  }
+
+  const kwTags = meta.keywords
+    .split(',')
+    .map((k) => k.trim())
+    .filter(Boolean);
+  if (kwTags.length > 0) {
+    doc.setKeywords([kwTags.join(', ')]);
+  } else {
+    infoDict.delete(PDFName.of('Keywords'));
+  }
+
+  if (meta.creator.trim()) {
+    doc.setCreator(meta.creator);
+  } else {
+    infoDict.delete(PDFName.of('Creator'));
+  }
+
+  if (meta.producer.trim()) {
+    doc.setProducer(meta.producer);
+  } else {
+    infoDict.delete(PDFName.of('Producer'));
+  }
+
+  if (meta.language.trim()) {
+    doc.setLanguage(meta.language.trim());
+  } else {
+    doc.catalog.delete(PDFName.of('Lang'));
+  }
+
+  if (meta.creationDate.trim()) {
+    const parsed = new Date(meta.creationDate);
+    if (!Number.isNaN(parsed.getTime())) {
+      doc.setCreationDate(parsed);
+    }
+  } else {
+    infoDict.delete(PDFName.of('CreationDate'));
+  }
+
+  if (meta.modificationDate.trim()) {
+    const parsed = new Date(meta.modificationDate);
+    if (!Number.isNaN(parsed.getTime())) {
+      doc.setModificationDate(parsed);
+    }
+  } else {
+    infoDict.delete(PDFName.of('ModDate'));
+  }
+
+  if (meta.stripXmpMetadata) {
+    doc.catalog.delete(PDFName.of('Metadata'));
+  }
+
   const out = await doc.save({ useObjectStreams: true });
   return bytesToPdfBlob(out);
 }

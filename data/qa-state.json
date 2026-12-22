@@ -1,0 +1,368 @@
+{
+  "state": {
+    "lastScan": {
+      "id": "d0474ba4-754c-4433-a7b1-0c79e9037496",
+      "scannedAt": "2026-12-22T15:21:03.966Z",
+      "durationMs": 4,
+      "score": 86,
+      "summary": {
+        "critical": 0,
+        "high": 1,
+        "medium": 0,
+        "low": 2,
+        "passedChecks": 35,
+        "totalChecks": 38
+      },
+      "issues": [
+        {
+          "id": "links-broken-related-ids",
+          "category": "links",
+          "severity": "high",
+          "title": "Broken internal related tool IDs found",
+          "detail": "image-watermark -> compress-image, image-watermark -> resize-image, image-filters -> crop-image, image-filters -> resize-image",
+          "target": "src/data/tools.ts",
+          "autoFixable": false,
+          "manualReason": "Internal tool definitions are source-controlled; fix invalid relatedIds in code."
+        },
+        {
+          "id": "seo-ga4-missing",
+          "category": "seo",
+          "severity": "low",
+          "title": "Google Analytics 4 Measurement ID not configured",
+          "detail": "Set your GA4 Measurement ID (G-XXXXXXXXXX) in SEO Manager to stream visitor metrics to Google Analytics.",
+          "target": "seoConfig.ga4MeasurementId",
+          "autoFixable": false,
+          "manualReason": "Requires your external Google Analytics 4 Measurement ID."
+        },
+        {
+          "id": "runtime-error-logs",
+          "category": "runtime",
+          "severity": "low",
+          "title": "4 runtime error(s) recorded in log",
+          "detail": "Review the Error Log table below to inspect client or server exceptions.",
+          "target": "Error Logs",
+          "autoFixable": false,
+          "manualReason": "Inspect stack traces in Error Logs before clearing resolved entries."
+        }
+      ],
+      "routeProbes": [
+        {
+          "path": "/",
+          "status": 200,
+          "latencyMs": 0.06,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonical": true,
+          "hasH1": true
+        },
+        {
+          "path": "/all-tools",
+          "status": 200,
+          "latencyMs": 0.07,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonical": true,
+          "hasH1": true
+        },
+        {
+          "path": "/directory",
+          "status": 200,
+          "latencyMs": 0.02,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonical": true,
+          "hasH1": true
+        },
+        {
+          "path": "/guides",
+          "status": 200,
+          "latencyMs": 0.02,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonical": true,
+          "hasH1": true
+        },
+        {
+          "path": "/pdf-tools",
+          "status": 200,
+          "latencyMs": 0.01,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonical": true,
+          "hasH1": true
+        },
+        {
+          "path": "/image-tools",
+          "status": 200,
+          "latencyMs": 0.01,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonical": true,
+          "hasH1": true
+        },
+        {
+          "path": "/image-to-pdf",
+          "status": 200,
+          "latencyMs": 0.04,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonical": true,
+          "hasH1": true
+        },
+        {
+          "path": "/pdf-to-image",
+          "status": 200,
+          "latencyMs": 0.02,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonical": true,
+          "hasH1": true
+        },
+        {
+          "path": "/qr-tools",
+          "status": 200,
+          "latencyMs": 0.01,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonical": true,
+          "hasH1": true
+        },
+        {
+          "path": "/url-tools",
+          "status": 200,
+          "latencyMs": 0.08,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonical": true,
+          "hasH1": true
+        },
+        {
+          "path": "/text-tools",
+          "status": 200,
+          "latencyMs": 0.02,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonical": true,
+          "hasH1": true
+        },
+        {
+          "path": "/developer-tools",
+          "status": 200,
+          "latencyMs": 0.06,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonical": true,
+          "hasH1": true
+        },
+        {
+          "path": "/pdf/merge-pdf",
+          "status": 200,
+          "latencyMs": 0.57,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonical": true,
+          "hasH1": true
+        },
+        {
+          "path": "/pdf/split-pdf",
+          "status": 200,
+          "latencyMs": 0.08,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonical": true,
+          "hasH1": true
+        },
+        {
+          "path": "/pdf/compress-pdf",
+          "status": 200,
+          "latencyMs": 0.06,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonical": true,
+          "hasH1": true
+        },
+        {
+          "path": "/pdf/organize-pdf",
+          "status": 200,
+          "latencyMs": 0.22,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonical": true,
+          "hasH1": true
+        },
+        {
+          "path": "/pdf/rotate-pdf",
+          "status": 200,
+          "latencyMs": 0.1,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonical": true,
+          "hasH1": true
+        },
+        {
+          "path": "/pdf/delete-pdf-pages",
+          "status": 200,
+          "latencyMs": 0.05,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonical": true,
+          "hasH1": true
+        },
+        {
+          "path": "/pdf/extract-pdf-pages",
+          "status": 200,
+          "latencyMs": 0.05,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonical": true,
+          "hasH1": true
+        },
+        {
+          "path": "/pdf/add-page-numbers",
+          "status": 200,
+          "latencyMs": 0.04,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonical": true,
+          "hasH1": true
+        },
+        {
+          "path": "/pdf/add-watermark",
+          "status": 200,
+          "latencyMs": 0.03,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonical": true,
+          "hasH1": true
+        },
+        {
+          "path": "/pdf/batch-watermark-pdf",
+          "status": 200,
+          "latencyMs": 0.04,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonical": true,
+          "hasH1": true
+        },
+        {
+          "path": "/pdf/crop-pdf",
+          "status": 200,
+          "latencyMs": 0.04,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonical": true,
+          "hasH1": true
+        },
+        {
+          "path": "/pdf/repair-pdf",
+          "status": 200,
+          "latencyMs": 0.03,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonical": true,
+          "hasH1": true
+        }
+      ],
+      "bundleStats": {
+        "jsFiles": 1,
+        "cssFiles": 1,
+        "totalBundleKb": 6402.5,
+        "largestAssetName": "index-BNmHc2iU.js",
+        "largestAssetKb": 5057.6
+      },
+      "securityPosture": {
+        "adminPasscodeCustom": true,
+        "helmetHeadersActive": true,
+        "robotsBlocksAdmin": true,
+        "rateLimitingActive": true,
+        "ga4ApiConfigured": false,
+        "adsenseApiConfigured": false
+      },
+      "lastBackupAt": "2026-12-22T15:21:03.962Z"
+    },
+    "errorLogs": [],
+    "fixHistory": [],
+    "lastBackupAt": "2026-12-22T15:21:03.962Z",
+    "monitorHistory": [
+      {
+        "checkedAt": "2026-12-22T15:21:03.966Z",
+        "healthy": false,
+        "score": 86,
+        "issuesCount": 3
+      },
+      {
+        "checkedAt": "2026-12-22T15:20:26.723Z",
+        "healthy": false,
+        "score": 86,
+        "issuesCount": 3
+      },
+      {
+        "checkedAt": "2026-12-22T15:20:07.342Z",
+        "healthy": false,
+        "score": 86,
+        "issuesCount": 3
+      },
+      {
+        "checkedAt": "2026-12-22T15:16:51.763Z",
+        "healthy": false,
+        "score": 86,
+        "issuesCount": 3
+      },
+      {
+        "checkedAt": "2026-12-22T15:13:35.293Z",
+        "healthy": false,
+        "score": 86,
+        "issuesCount": 3
+      },
+      {
+        "checkedAt": "2026-12-22T15:13:07.072Z",
+        "healthy": false,
+        "score": 86,
+        "issuesCount": 3
+      },
+      {
+        "checkedAt": "2026-12-22T15:01:49.928Z",
+        "healthy": false,
+        "score": 86,
+        "issuesCount": 3
+      },
+      {
+        "checkedAt": "2026-12-22T14:59:34.627Z",
+        "healthy": false,
+        "score": 86,
+        "issuesCount": 3
+      },
+      {
+        "checkedAt": "2026-12-22T14:58:39.392Z",
+        "healthy": false,
+        "score": 86,
+        "issuesCount": 3
+      },
+      {
+        "checkedAt": "2026-12-22T14:58:04.257Z",
+        "healthy": false,
+        "score": 86,
+        "issuesCount": 3
+      },
+      {
+        "checkedAt": "2026-12-22T14:56:22.314Z",
+        "healthy": false,
+        "score": 88,
+        "issuesCount": 2
+      },
+      {
+        "checkedAt": "2026-12-22T14:55:59.524Z",
+        "healthy": false,
+        "score": 88,
+        "issuesCount": 2
+      },
+      {
+        "checkedAt": "2026-12-22T14:55:21.458Z",
+        "healthy": false,
+        "score": 88,
+        "issuesCount": 2
+      }
+    ]
+  },
+  "snapshots": []
+}
