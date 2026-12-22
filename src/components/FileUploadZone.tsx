@@ -1,0 +1,81 @@
+import { useRef, useState } from 'react';
+import { UploadCloud } from 'lucide-react';
+
+interface FileUploadZoneProps {
+  accept: string;
+  multiple?: boolean;
+  label?: string;
+  hint?: string;
+  maxSizeLabel?: string;
+  onFiles: (files: File[]) => void;
+}
+
+export function FileUploadZone({
+  accept,
+  multiple = false,
+  label = 'Choose files or drag and drop them here',
+  hint,
+  maxSizeLabel = 'Processed directly in your browser',
+  onFiles,
+}: FileUploadZoneProps) {
+  const [dragging, setDragging] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const handleSelected = (list: FileList | null) => {
+    if (!list || list.length === 0) return;
+    const files = Array.from(list);
+    onFiles(multiple ? files : [files[0]]);
+    if (inputRef.current) {
+      inputRef.current.value = '';
+    }
+  };
+
+  return (
+    <div
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={(e) => {
+        e.preventDefault();
+        setDragging(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        handleSelected(e.dataTransfer.files);
+      }}
+      className={`rounded-2xl border-2 border-dashed p-8 sm:p-12 text-center transition-colors ${
+        dragging
+          ? 'border-[var(--brand-accent,#2563EB)] bg-blue-50 dark:bg-blue-950/40'
+          : 'border-blue-200 dark:border-slate-700 bg-blue-50/40 dark:bg-slate-800/40 hover:border-blue-400 dark:hover:border-blue-500'
+      }`}
+    >
+      <input
+        ref={inputRef}
+        type="file"
+        accept={accept}
+        multiple={multiple}
+        onChange={(e) => handleSelected(e.target.files)}
+        className="sr-only"
+      />
+      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-white dark:bg-slate-800 border border-blue-100 dark:border-slate-700 text-[var(--brand-accent,#2563EB)] shadow-xs">
+        <UploadCloud className="w-7 h-7" />
+      </div>
+      <h2 className="mt-4 font-display text-lg font-semibold text-[#111827] dark:text-white">
+        {label}
+      </h2>
+      {hint && <p className="mt-1 text-sm text-[#64748B] dark:text-slate-400">{hint}</p>}
+
+      <button
+        type="button"
+        onClick={() => inputRef.current?.click()}
+        className="mt-5 inline-flex items-center justify-center rounded-lg bg-[var(--brand-accent,#2563EB)] px-6 py-2.5 text-sm font-semibold text-white shadow-xs hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 transition-opacity whitespace-nowrap"
+      >
+        {multiple ? 'Select Files' : 'Select File'}
+      </button>
+
+      <p className="mt-3 text-xs text-[#64748B] dark:text-slate-400">{maxSizeLabel}</p>
+    </div>
+  );
+}

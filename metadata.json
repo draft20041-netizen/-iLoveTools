@@ -1,0 +1,6 @@
+{
+  "name": "iLoveTools",
+  "description": "Free online PDF, image, QR, URL, and productivity tools by Thard Studio. Convert, compress, edit, and organize files directly in your browser without signup.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

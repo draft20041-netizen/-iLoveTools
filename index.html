@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>iLoveTools – Free Online PDF, Image &amp; Productivity Tools</title>
+    <meta
+      name="description"
+      content="Free online tools by Thard Studio to merge, split, compress, and convert PDFs, edit images, generate QR codes, shorten URLs, and format code in your browser."
+    />
+    <meta
+      name="keywords"
+      content="free pdf tools, merge pdf, compress pdf, image compressor, image resizer, qr code generator, url shortener, word counter, json formatter, online utilities"
+    />
+    <meta name="theme-color" content="#2563EB" />
+    <meta property="og:title" content="iLoveTools – Free Online PDF, Image &amp; Productivity Tools" />
+    <meta
+      property="og:description"
+      content="Everything you need, all in one place. Free browser-based PDF, image, QR, URL, text, and developer tools with no signup or subscriptions."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:site_name" content="iLoveTools" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="iLoveTools – Free Online PDF, Image &amp; Productivity Tools" />
+    <meta
+      name="twitter:description"
+      content="Free online PDF, image, QR, URL, and productivity tools by Thard Studio. No accounts, no subscriptions, no paywalls."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('ilovetools_theme');
+          if (saved === 'dark') {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "name": "iLoveTools",
+            "url": "https://ilovetools.thardstudio.com",
+            "description": "Free online PDF, image, QR, URL, and productivity tools by Thard Studio.",
+            "potentialAction": {
+              "@type": "SearchAction",
+              "target": "https://ilovetools.thardstudio.com/all-tools?q={search_term_string}",
+              "query-input": "required name=search_term_string"
+            },
+            "publisher": {
+              "@type": "Organization",
+              "name": "Thard Studio",
+              "url": "https://thardstudio.com"
+            }
+          },
+          {
+            "@type": "WebApplication",
+            "name": "iLoveTools",
+            "url": "https://ilovetools.thardstudio.com",
+            "applicationCategory": "UtilitiesApplication",
+            "operatingSystem": "All",
+            "description": "Free browser-based PDF, image, QR, URL, text, and developer utilities with no signup required.",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            }
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body class="bg-[#F8FAFC] text-[#111827] dark:bg-[#0B1120] dark:text-[#F1F5F9] antialiased">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
