@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { UploadCloud } from 'lucide-react';
+import { useApp } from '../context/AppContext';
 
 interface FileUploadZoneProps {
   accept: string;
@@ -13,13 +14,23 @@ interface FileUploadZoneProps {
 export function FileUploadZone({
   accept,
   multiple = false,
-  label = 'Choose files or drag and drop them here',
+  label,
   hint,
-  maxSizeLabel = 'Processed directly in your browser',
+  maxSizeLabel,
   onFiles,
 }: FileUploadZoneProps) {
+  const { pathname, consumeHandoffFiles, t } = useApp();
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const onFilesRef = useRef(onFiles);
+  onFilesRef.current = onFiles;
+
+  useEffect(() => {
+    const handedOff = consumeHandoffFiles(pathname);
+    if (handedOff.length > 0) {
+      onFilesRef.current(multiple ? handedOff : [handedOff[0]]);
+    }
+  }, [pathname, multiple, consumeHandoffFiles]);
 
   const handleSelected = (list: FileList | null) => {
     if (!list || list.length === 0) return;
@@ -29,6 +40,9 @@ export function FileUploadZone({
       inputRef.current.value = '';
     }
   };
+
+  const resolvedLabel = label || t('tool.dropDefault');
+  const resolvedMaxLabel = maxSizeLabel || t('tool.browserPrivacy');
 
   return (
     <div
@@ -63,7 +77,7 @@ export function FileUploadZone({
         <UploadCloud className="w-6 h-6" />
       </div>
       <h2 className="mt-3 font-display text-base sm:text-lg font-semibold text-[#111827] dark:text-white">
-        {label}
+        {resolvedLabel}
       </h2>
       {hint && <p className="mt-1 text-sm text-[#64748B] dark:text-slate-400">{hint}</p>}
 
@@ -72,10 +86,10 @@ export function FileUploadZone({
         onClick={() => inputRef.current?.click()}
         className="mt-4 inline-flex items-center justify-center rounded-lg bg-[var(--brand-accent,#2563EB)] px-5 py-2 text-sm font-semibold text-white shadow-xs hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 transition-opacity whitespace-nowrap"
       >
-        {multiple ? 'Select Files' : 'Select File'}
+        {multiple ? t('tool.selectFiles') : t('tool.selectFile')}
       </button>
 
-      <p className="mt-2.5 text-xs text-[#64748B] dark:text-slate-400">{maxSizeLabel}</p>
+      <p className="mt-2.5 text-xs text-[#64748B] dark:text-slate-400">{resolvedMaxLabel}</p>
     </div>
   );
 }

@@ -1,12 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import type { MoreAppItem } from '../types';
 
-function isSafeHref(url: string): boolean {
+function isSafeHttpUrl(url: string): boolean {
   const trimmed = url.trim();
   if (!trimmed) return false;
-  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return true;
   try {
     const parsed = new URL(trimmed);
     return parsed.protocol === 'http:' || parsed.protocol === 'https:';
@@ -15,10 +14,35 @@ function isSafeHref(url: string): boolean {
   }
 }
 
+function isPlayStoreUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.hostname.toLowerCase() === 'play.google.com' && parsed.pathname.startsWith('/store/apps');
+  } catch {
+    return false;
+  }
+}
+
+function GooglePlayBadge() {
+  return (
+    <span
+      title="Available on Google Play"
+      aria-label="Google Play"
+      className="pointer-events-none absolute -bottom-1 -right-1 inline-flex h-5 w-5 items-center justify-center rounded-full border border-slate-700 bg-[#0F172A] shadow-sm"
+    >
+      <svg viewBox="0 0 24 24" className="h-3 w-3" aria-hidden="true">
+        <path fill="#00D2FF" d="M3.6 2.3c-.3.3-.5.8-.5 1.4v16.6c0 .6.2 1.1.5 1.4l.1.1 9.3-9.3v-.2L3.7 2.2l-.1.1z" />
+        <path fill="#00F076" d="m16.1 15.6-3.1-3.1v-.2l3.1-3.1.1.1 3.7 2.1c1 .6 1 1.6 0 2.1l-3.7 2.1-.1 0z" />
+        <path fill="#FF3A44" d="M16.2 15.5 13 12.3 3.6 21.7c.4.4 1 .4 1.7 0l10.9-6.2z" />
+        <path fill="#FFD800" d="M16.2 8.5 5.3 2.3c-.7-.4-1.3-.4-1.7 0L13 11.7l3.2-3.2z" />
+      </svg>
+    </span>
+  );
+}
+
 function isSafeIconUrl(url: string): boolean {
   const trimmed = url.trim();
   if (!trimmed) return false;
-  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return true;
   if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) return true;
   if (/^data:image\/svg\+xml(;utf8|,|;base64,)/i.test(trimmed)) {
     return !/<script|foreignObject|javascript:|on[a-z]+\s*=/i.test(trimmed);
@@ -32,192 +56,229 @@ function isSafeIconUrl(url: string): boolean {
 }
 
 export function MoreAppsCarousel() {
-  const { moreAppsConfig, navigate } = useApp();
-  const trackRef = useRef<HTMLDivElement | null>(null);
+  const { moreAppsConfig } = useApp();
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const firstSetRef = useRef<HTMLDivElement | null>(null);
+  const resumeTimerRef = useRef<number | null>(null);
+  const arrowPauseUntilRef = useRef<number>(0);
+
   const [paused, setPaused] = useState(false);
-  const [stepIndex, setStepIndex] = useState(0);
-  const [isOverflowing, setIsOverflowing] = useState(false);
+  const [canScroll, setCanScroll] = useState(false);
+  const [singleSetWidth, setSingleSetWidth] = useState(0);
 
   const items = useMemo<MoreAppItem[]>(() => {
     const raw = Array.isArray(moreAppsConfig?.items) ? moreAppsConfig.items : [];
     return raw
-      .filter((item) => item.enabled && isSafeHref(item.linkUrl) && isSafeIconUrl(item.iconUrl))
+      .filter((item) => item.enabled && isSafeHttpUrl(item.linkUrl) && isSafeIconUrl(item.iconUrl))
       .sort((a, b) => a.position - b.position);
   }, [moreAppsConfig]);
 
-  const intervalMs = useMemo(() => {
-    const secs = Number(moreAppsConfig?.autoScrollSeconds ?? 6);
-    const clamped = Number.isFinite(secs) ? Math.max(5, Math.min(10, Math.round(secs))) : 6;
-    return clamped * 1000;
-  }, [moreAppsConfig?.autoScrollSeconds]);
-
-  useEffect(() => {
-    setStepIndex(0);
+  const measureLayout = useCallback(() => {
+    const viewport = viewportRef.current;
+    const firstSet = firstSetRef.current;
+    if (!viewport || !firstSet) {
+      setCanScroll(false);
+      setSingleSetWidth(0);
+      return;
+    }
+    const viewW = viewport.clientWidth;
+    const contentW = firstSet.scrollWidth;
+    setSingleSetWidth(contentW);
+    setCanScroll(items.length > 1 && contentW > viewW + 4);
   }, [items.length]);
 
   useEffect(() => {
-    const el = trackRef.current;
-    if (!el) return;
-    const measure = () => {
-      setIsOverflowing(el.scrollWidth > el.clientWidth + 12);
-    };
-    measure();
+    measureLayout();
+    const viewport = viewportRef.current;
+    const firstSet = firstSetRef.current;
     if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(measure);
-      ro.observe(el);
+      const ro = new ResizeObserver(measureLayout);
+      if (viewport) ro.observe(viewport);
+      if (firstSet) ro.observe(firstSet);
       return () => ro.disconnect();
     }
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [items.length]);
-
-  const advanceStep = (direction: 1 | -1) => {
-    if (items.length <= 1) return;
-    const el = trackRef.current;
-    if (isOverflowing && el) {
-      const cardStep = 136;
-      const maxScroll = el.scrollWidth - el.clientWidth;
-      if (direction === 1) {
-        const nextLeft = el.scrollLeft + cardStep >= maxScroll - 8 ? 0 : el.scrollLeft + cardStep;
-        el.scrollTo({ left: nextLeft, behavior: 'smooth' });
-      } else {
-        const prevLeft = el.scrollLeft <= 8 ? maxScroll : Math.max(0, el.scrollLeft - cardStep);
-        el.scrollTo({ left: prevLeft, behavior: 'smooth' });
-      }
-    }
-    setStepIndex((prev) => (prev + direction + items.length) % items.length);
-  };
+    window.addEventListener('resize', measureLayout);
+    return () => window.removeEventListener('resize', measureLayout);
+  }, [measureLayout]);
 
   useEffect(() => {
-    if (!moreAppsConfig?.enabled || items.length <= 1 || paused) return;
+    return () => {
+      if (resumeTimerRef.current) window.clearTimeout(resumeTimerRef.current);
+    };
+  }, []);
+
+  // Seamless continuous horizontal auto-scroll loop
+  useEffect(() => {
+    if (!moreAppsConfig?.enabled || !canScroll || paused || singleSetWidth <= 0) return;
     if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       return;
     }
-    const timer = window.setInterval(() => {
-      advanceStep(1);
-    }, intervalMs);
-    return () => window.clearInterval(timer);
-  });
+
+    let rafId = 0;
+    let lastTime = performance.now();
+    // Map configurable 5-10s interval setting inversely to smooth glide speed (px/sec)
+    const secs = Math.max(5, Math.min(10, Number(moreAppsConfig?.autoScrollSeconds || 6)));
+    const speedPxPerSec = Math.round(240 / secs);
+
+    const tick = (now: number) => {
+      const dt = Math.min(0.1, (now - lastTime) / 1000);
+      lastTime = now;
+
+      const el = viewportRef.current;
+      if (el && now > arrowPauseUntilRef.current) {
+        el.scrollLeft += speedPxPerSec * dt;
+        if (el.scrollLeft >= singleSetWidth) {
+          el.scrollLeft -= singleSetWidth;
+        }
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [canScroll, moreAppsConfig?.autoScrollSeconds, moreAppsConfig?.enabled, paused, singleSetWidth]);
+
+  const handleTouchStart = () => {
+    if (resumeTimerRef.current) {
+      window.clearTimeout(resumeTimerRef.current);
+      resumeTimerRef.current = null;
+    }
+    setPaused(true);
+  };
+
+  const handleTouchEnd = () => {
+    if (resumeTimerRef.current) window.clearTimeout(resumeTimerRef.current);
+    resumeTimerRef.current = window.setTimeout(() => {
+      setPaused(false);
+    }, 1800);
+  };
+
+  const handleViewportScroll = () => {
+    if (!canScroll || singleSetWidth <= 0) return;
+    const el = viewportRef.current;
+    if (!el) return;
+    if (el.scrollLeft >= singleSetWidth + 2) {
+      el.scrollLeft -= singleSetWidth;
+    }
+  };
+
+  const scrollByDirection = (direction: -1 | 1) => {
+    const el = viewportRef.current;
+    if (!el || !canScroll || singleSetWidth <= 0) return;
+    const step = 220;
+    arrowPauseUntilRef.current = performance.now() + 700;
+
+    if (direction === -1 && el.scrollLeft < step) {
+      el.scrollLeft += singleSetWidth;
+    } else if (direction === 1 && el.scrollLeft >= singleSetWidth) {
+      el.scrollLeft -= singleSetWidth;
+    }
+    el.scrollBy({ left: direction * step, behavior: 'smooth' });
+  };
 
   if (!moreAppsConfig?.enabled || items.length === 0) {
     return null;
   }
 
-  const displayItems =
-    !isOverflowing && items.length > 1
-      ? [...items.slice(stepIndex), ...items.slice(0, stepIndex)]
-      : items;
-
-  const openItem = (linkUrl: string, e: React.MouseEvent) => {
-    if (linkUrl.startsWith('/') && !linkUrl.startsWith('//')) {
-      e.preventDefault();
-      navigate(linkUrl);
-    }
+  const renderTile = (app: MoreAppItem, keyPrefix: string) => {
+    const isPlayStore = isPlayStoreUrl(app.linkUrl);
+    return (
+      <a
+        key={`${keyPrefix}-${app.id}`}
+        href={app.linkUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={isPlayStore ? `${app.name} — Install on Google Play` : app.name}
+        className="group shrink-0 w-[86px] sm:w-[92px] flex flex-col items-center text-center focus:outline-none select-none"
+      >
+        <span className="relative flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-2xl border border-slate-700/75 bg-[#131C2E] p-2 shadow-xs transition-all duration-200 group-hover:-translate-y-0.5 group-hover:border-blue-400/70 group-hover:bg-[#19243A] group-focus-visible:ring-2 group-focus-visible:ring-blue-500">
+          <span className="flex h-full w-full items-center justify-center rounded-xl bg-white p-1 overflow-hidden">
+            <img
+              src={app.iconUrl}
+              alt={app.name}
+              loading="lazy"
+              decoding="async"
+              draggable={false}
+              className="h-full w-full rounded-lg object-contain"
+            />
+          </span>
+          {isPlayStore && <GooglePlayBadge />}
+        </span>
+        <span className="mt-2 w-full truncate text-xs font-medium text-slate-200 group-hover:text-white">
+          {app.name}
+        </span>
+      </a>
+    );
   };
 
   return (
     <section className="pt-10" aria-label={moreAppsConfig.title || 'Our More Apps & Tools'}>
-      <div className="flex flex-wrap items-end justify-between gap-4 mb-4">
-        <div>
-          <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#111827] dark:text-white">
+      {/* Header Row */}
+      <div className="flex items-start sm:items-center justify-between gap-3 mb-3.5">
+        <div className="flex flex-col sm:flex-row sm:items-baseline gap-y-0.5 gap-x-2.5 min-w-0">
+          <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight text-[#111827] dark:text-white shrink-0">
             {moreAppsConfig.title || 'Our More Apps & Tools'}
           </h2>
           {moreAppsConfig.subtitle && (
-            <p className="mt-1 text-sm sm:text-base text-[#64748B] dark:text-slate-400">
+            <p className="text-xs sm:text-[13px] text-[#64748B] dark:text-slate-400 leading-snug">
               {moreAppsConfig.subtitle}
             </p>
           )}
         </div>
 
-        {items.length > 1 && (
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="hidden sm:inline-block text-xs text-[#64748B] dark:text-slate-400 mr-1">
-              Auto-scrolls every {Math.round(intervalMs / 1000)}s
-            </span>
-            <button
-              type="button"
-              onClick={() => advanceStep(-1)}
-              aria-label="Scroll apps left"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 text-[#475569] dark:text-slate-300 hover:border-blue-400 hover:text-[var(--brand-accent,#2563EB)] transition-colors"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => advanceStep(1)}
-              aria-label="Scroll apps right"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 text-[#475569] dark:text-slate-300 hover:border-blue-400 hover:text-[var(--brand-accent,#2563EB)] transition-colors"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        )}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            disabled={!canScroll}
+            onClick={() => scrollByDirection(-1)}
+            aria-label="Scroll apps left"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 text-[#475569] dark:text-slate-300 hover:border-blue-400 hover:text-[var(--brand-accent,#2563EB)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            disabled={!canScroll}
+            onClick={() => scrollByDirection(1)}
+            aria-label="Scroll apps right"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 text-[#475569] dark:text-slate-300 hover:border-blue-400 hover:text-[var(--brand-accent,#2563EB)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
+      {/* Dark Navy Showcase Container */}
       <div
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => setPaused(false)}
         onFocusCapture={() => setPaused(true)}
         onBlurCapture={() => setPaused(false)}
-        className="rounded-2xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-6 sm:px-8 sm:py-7 shadow-xs"
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchEnd}
+        className="rounded-2xl border border-[#1E293B] bg-[#0B1120] px-4 py-4 sm:px-6 sm:py-5 shadow-sm"
       >
         <div
-          ref={trackRef}
-          className="flex items-start justify-start md:justify-center gap-5 sm:gap-7 overflow-x-auto scroll-smooth pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          ref={viewportRef}
+          dir="ltr"
+          onScroll={handleViewportScroll}
+          className={`flex items-start overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+            canScroll ? 'justify-start' : 'justify-center'
+          }`}
         >
-          {displayItems.map((app) => {
-            const isExternal = !app.linkUrl.startsWith('/');
-            return (
-              <a
-                key={app.id}
-                href={app.linkUrl}
-                target={isExternal ? '_blank' : undefined}
-                rel={isExternal ? 'noopener noreferrer' : undefined}
-                onClick={(e) => openItem(app.linkUrl, e)}
-                title={app.name}
-                className="group shrink-0 w-22 sm:w-26 flex flex-col items-center text-center focus:outline-none"
-              >
-                <span className="relative flex h-18 w-18 sm:h-20 sm:w-20 items-center justify-center rounded-2xl border border-[#E2E8F0] dark:border-slate-700/80 bg-white dark:bg-slate-950 p-2 shadow-sm transition-all duration-200 group-hover:-translate-y-1 group-hover:shadow-md group-hover:border-blue-300 dark:group-hover:border-blue-500/60 group-focus-visible:ring-2 group-focus-visible:ring-blue-500">
-                  <img
-                    src={app.iconUrl}
-                    alt={`${app.name} app icon`}
-                    loading="lazy"
-                    decoding="async"
-                    className="h-full w-full rounded-xl object-contain"
-                  />
-                  {isExternal && (
-                    <span className="pointer-events-none absolute -top-1.5 -right-1.5 hidden group-hover:inline-flex h-5 w-5 items-center justify-center rounded-full border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 text-[#64748B] shadow-xs">
-                      <ExternalLink className="w-2.5 h-2.5" />
-                    </span>
-                  )}
-                </span>
-                {moreAppsConfig.showNames !== false && (
-                  <span className="mt-2.5 text-xs sm:text-[13px] font-medium text-[#334155] dark:text-slate-300 group-hover:text-[var(--brand-accent,#2563EB)] line-clamp-1">
-                    {app.name}
-                  </span>
-                )}
-              </a>
-            );
-          })}
-        </div>
-
-        {items.length > 1 && (
-          <div className="mt-4 flex items-center justify-center gap-1.5" aria-hidden="true">
-            {items.map((item, idx) => (
-              <button
-                key={item.id}
-                type="button"
-                tabIndex={-1}
-                onClick={() => setStepIndex(idx)}
-                className={`h-1.5 rounded-full transition-all ${
-                  idx === stepIndex
-                    ? 'w-5 bg-[var(--brand-accent,#2563EB)]'
-                    : 'w-1.5 bg-[#CBD5E1] dark:bg-slate-700 hover:bg-[#94A3B8]'
-                }`}
-              />
-            ))}
+          <div
+            ref={firstSetRef}
+            className={`flex items-start shrink-0 gap-4 sm:gap-5 ${canScroll ? 'pr-4 sm:pr-5' : ''}`}
+          >
+            {items.map((app) => renderTile(app, 'primary'))}
           </div>
-        )}
+          {canScroll && (
+            <div aria-hidden="true" className="flex items-start shrink-0 gap-4 sm:gap-5 pr-4 sm:pr-5">
+              {items.map((app) => renderTile(app, 'loop'))}
+            </div>
+          )}
+        </div>
       </div>
     </section>
   );

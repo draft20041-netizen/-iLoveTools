@@ -4,6 +4,9 @@ import { ToolWorkspaceLayout } from '../components/ToolWorkspaceLayout';
 import type { EffectiveTool } from '../context/AppContext';
 import { useApp } from '../context/AppContext';
 
+const OfficeAndSecurityToolRouter = lazy(() =>
+  import('../tools/OfficeAndSecurityTools').then((m) => ({ default: m.OfficeAndSecurityToolRouter }))
+);
 const IdPhotoToolRouter = lazy(() =>
   import('../tools/IdPhotoStudioTool').then((m) => ({ default: m.IdPhotoToolRouter }))
 );
@@ -31,6 +34,18 @@ const UrlToolRouter = lazy(() =>
 const TextDevToolRouter = lazy(() =>
   import('../tools/TextDevTools').then((m) => ({ default: m.TextDevToolRouter }))
 );
+
+const OFFICE_AND_SECURITY_TOOL_IDS = new Set([
+  'heic-to-jpg',
+  'protect-pdf',
+  'unlock-pdf',
+  'pdf-to-word',
+  'word-to-pdf',
+  'pdf-to-excel',
+  'excel-to-pdf',
+  'pdf-to-powerpoint',
+  'powerpoint-to-pdf',
+]);
 
 const ID_PHOTO_TOOL_IDS = new Set([
   'passport-photo-resizer',
@@ -110,7 +125,8 @@ export function ToolPage({ tool }: { tool: EffectiveTool }) {
   }
 
   let workspace: React.ReactNode = null;
-  if (ID_PHOTO_TOOL_IDS.has(tool.id)) workspace = <IdPhotoToolRouter toolId={tool.id} />;
+  if (OFFICE_AND_SECURITY_TOOL_IDS.has(tool.id)) workspace = <OfficeAndSecurityToolRouter toolId={tool.id} />;
+  else if (ID_PHOTO_TOOL_IDS.has(tool.id)) workspace = <IdPhotoToolRouter toolId={tool.id} />;
   else if (APP_BUILDER_TOOL_IDS.has(tool.id)) workspace = <AppBuilderToolRouter toolId={tool.id} />;
   else if (DEV_EXTRA_TOOL_IDS.has(tool.id)) workspace = <DevExtraToolRouter toolId={tool.id} />;
   else if (EXTRA_TOOL_IDS.has(tool.id)) workspace = <ExtraToolRouter toolId={tool.id} />;

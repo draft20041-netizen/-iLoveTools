@@ -75,6 +75,39 @@ export async function renderPdfThumbnails(
   return thumbs;
 }
 
+export async function renderPdfPagePreview(
+  source: Blob,
+  pageNumber = 1,
+  targetWidth = 760
+): Promise<PdfThumbnail | null> {
+  try {
+    const buf = await source.arrayBuffer();
+    const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(buf) });
+    const pdf = await loadingTask.promise;
+    const safePage = Math.max(1, Math.min(pageNumber, pdf.numPages));
+    const page = await pdf.getPage(safePage);
+    const vp1 = page.getViewport({ scale: 1 });
+    const scale = Math.max(0.5, Math.min(2.5, targetWidth / Math.max(1, vp1.width)));
+    const viewport = page.getViewport({ scale });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.floor(viewport.width));
+    canvas.height = Math.max(1, Math.floor(viewport.height));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+    return {
+      pageNumber: safePage,
+      dataUrl: canvas.toDataURL('image/jpeg', 0.85),
+      width: Math.round(vp1.width),
+      height: Math.round(vp1.height),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function mergePdfs(files: File[]): Promise<Blob> {
   const merged = await PDFDocument.create();
   for (const file of files) {

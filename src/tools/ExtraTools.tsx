@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Copy, Download, Eye, FileArchive, Loader2, Pause, Play, RotateCcw } from 'lucide-react';
+import { Copy, Download, FileArchive, Loader2, Pause, Play, RotateCcw } from 'lucide-react';
+import { BeforeAfterSlider } from '../components/BeforeAfterSlider';
 import { FileUploadZone } from '../components/FileUploadZone';
 import { PhotoAdjustmentsPanel } from '../components/PhotoAdjustmentsPanel';
 import { useApp } from '../context/AppContext';
@@ -44,18 +45,28 @@ function ImageWatermarkTool() {
   const [angle, setAngle] = useState(-20);
   const [position, setPosition] = useState<'center' | 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left' | 'tile'>('bottom-right');
   const [format, setFormat] = useState<'image/png' | 'image/jpeg' | 'image/webp'>('image/png');
+  const [origUrl, setOrigUrl] = useState('');
+  const [afterUrl, setAfterUrl] = useState('');
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     if (!file) {
       setImgEl(null);
+      setOrigUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return '';
+      });
+      setAfterUrl('');
       return;
     }
     const url = URL.createObjectURL(file);
+    setOrigUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return url;
+    });
     const img = new Image();
     img.onload = () => setImgEl(img);
     img.src = url;
-    return () => URL.revokeObjectURL(url);
   }, [file]);
 
   useEffect(() => {
@@ -110,6 +121,7 @@ function ImageWatermarkTool() {
       }
       ctx.restore();
     }
+    setAfterUrl(canvas.toDataURL('image/png'));
   }, [imgEl, text, fontSize, opacity, color, angle, position]);
 
   const handleDownload = () => {
@@ -131,6 +143,7 @@ function ImageWatermarkTool() {
   return (
     <div className="space-y-6">
       <FileUploadZone accept="image/*" onFiles={(files) => setFile(files[0] || null)} label="Upload an image to watermark" />
+      <canvas ref={canvasRef} className="hidden" />
       {imgEl && (
         <div className="space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
@@ -177,9 +190,15 @@ function ImageWatermarkTool() {
             </div>
           </div>
 
-          <div className="rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-[#F1F5F9] dark:bg-slate-950 p-4 flex justify-center overflow-auto">
-            <canvas ref={canvasRef} className="max-w-full max-h-[420px] h-auto rounded-lg shadow-xs" />
-          </div>
+          {origUrl && afterUrl && (
+            <BeforeAfterSlider
+              beforeSrc={origUrl}
+              afterSrc={afterUrl}
+              beforeLabel="Original"
+              afterLabel="Watermarked"
+              beforeMeta={`${imgEl.naturalWidth}×${imgEl.naturalHeight}`}
+            />
+          )}
 
           <button type="button" onClick={handleDownload} className="inline-flex items-center gap-2 rounded-lg bg-[var(--brand-accent,#2563EB)] px-5 py-2.5 text-sm font-semibold text-white">
             <Download className="w-4 h-4" /> Download Watermarked Image
@@ -199,7 +218,8 @@ function ImageFiltersTool() {
   const [filters, setFilters] = useState<Required<ImageFilterOptions>>({ ...DEFAULT_IMAGE_FILTERS });
   const [format, setFormat] = useState<OutputImageFormat>('image/png');
   const [quality, setQuality] = useState(90);
-  const [showOriginal, setShowOriginal] = useState(false);
+  const [origUrl, setOrigUrl] = useState('');
+  const [filteredUrl, setFilteredUrl] = useState('');
   const [busy, setBusy] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -208,6 +228,11 @@ function ImageFiltersTool() {
   useEffect(() => {
     if (!activeFile) {
       setImgEl(null);
+      setOrigUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return '';
+      });
+      setFilteredUrl('');
       return;
     }
     let cancelled = false;
@@ -218,7 +243,10 @@ function ImageFiltersTool() {
           return;
         }
         setImgEl(img);
-        URL.revokeObjectURL(url);
+        setOrigUrl((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return url;
+        });
       })
       .catch(() => setImgEl(null));
     return () => {
@@ -234,18 +262,14 @@ function ImageFiltersTool() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (showOriginal) {
-      ctx.filter = 'none';
-      ctx.drawImage(imgEl, 0, 0);
-      return;
-    }
     ctx.filter = buildCanvasFilterString(filters);
     ctx.drawImage(imgEl, 0, 0);
     ctx.filter = 'none';
     if (filters.vignette > 0) {
       applyVignetteOverlay(ctx, canvas.width, canvas.height, filters.vignette);
     }
-  }, [imgEl, filters, showOriginal]);
+    setFilteredUrl(canvas.toDataURL('image/png'));
+  }, [imgEl, filters]);
 
   const handleDownload = async () => {
     if (files.length === 0) return;
@@ -325,20 +349,16 @@ function ImageFiltersTool() {
             <PhotoAdjustmentsPanel filters={filters} onChange={setFilters} />
           </div>
 
-          <div className="relative rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-[#F1F5F9] dark:bg-slate-950 p-4 flex justify-center overflow-auto">
-            <button
-              type="button"
-              onMouseDown={() => setShowOriginal(true)}
-              onMouseUp={() => setShowOriginal(false)}
-              onMouseLeave={() => setShowOriginal(false)}
-              onClick={() => setShowOriginal((v) => !v)}
-              className="absolute right-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 px-2.5 py-1.5 text-xs font-semibold shadow-xs"
-            >
-              <Eye className="w-3.5 h-3.5" />
-              {showOriginal ? 'Showing Original' : 'Compare Original'}
-            </button>
-            <canvas ref={canvasRef} className="max-w-full max-h-[420px] h-auto rounded-lg" />
-          </div>
+          <canvas ref={canvasRef} className="hidden" />
+          {origUrl && filteredUrl && (
+            <BeforeAfterSlider
+              beforeSrc={origUrl}
+              afterSrc={filteredUrl}
+              beforeLabel="Original"
+              afterLabel="Filtered"
+              beforeMeta={`${imgEl.naturalWidth}×${imgEl.naturalHeight}`}
+            />
+          )}
 
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="flex flex-wrap items-center gap-3 text-sm">

@@ -2,7 +2,16 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from 'react';
 import { DEFAULT_CONTENT_PAGES } from '../data/defaultPages';
 import { DEFAULT_MORE_APPS_CONFIG } from '../data/defaultMoreApps';
+import { DEFAULT_TOOL_LAYOUT, normalizeToolLayout } from '../data/defaultToolLayout';
 import { TOOLS_CATALOG } from '../data/tools';
+import {
+  getLanguageMeta,
+  localizeToolText,
+  translate,
+  VALID_LANGUAGE_CODES,
+  type AppLanguage,
+  type TranslationKey,
+} from '../i18n/translations';
 import type {
   AdConfig,
   ContentPagesMap,
@@ -33,6 +42,7 @@ const DEFAULT_SITE_CONFIG: SiteConfig = {
   announcementUrl: '/all-tools',
   maintenanceMode: false,
   maintenanceMessage: '',
+  toolLayout: DEFAULT_TOOL_LAYOUT,
 };
 
 const DEFAULT_SEO_CONFIG: SeoConfig = {
@@ -95,6 +105,10 @@ interface AppContextValue {
   navigate: (path: string) => void;
   theme: 'light' | 'dark';
   toggleTheme: () => void;
+  language: AppLanguage;
+  setLanguage: (lang: AppLanguage) => void;
+  t: (key: TranslationKey) => string;
+  dir: 'ltr' | 'rtl';
   searchOpen: boolean;
   setSearchOpen: (open: boolean) => void;
   siteConfig: SiteConfig;
@@ -105,6 +119,12 @@ interface AppContextValue {
   pages: ContentPagesMap;
   tools: EffectiveTool[];
   enabledTools: EffectiveTool[];
+  recentToolIds: string[];
+  favoriteToolIds: string[];
+  toggleFavoriteTool: (toolId: string) => void;
+  clearRecentTools: () => void;
+  sendFilesToTool: (targetPath: string, files: File[]) => void;
+  consumeHandoffFiles: (path: string) => File[];
   refreshConfig: () => Promise<void>;
   trackToolUsage: (payload: TrackPayload) => void;
   configLoaded: boolean;
@@ -120,6 +140,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (typeof window === 'undefined') return 'light';
     return localStorage.getItem('ilovetools_theme') === 'dark' ? 'dark' : 'light';
   });
+  const [language, setLanguageState] = useState<AppLanguage>(() => {
+    if (typeof window === 'undefined') return 'en';
+    const saved = localStorage.getItem('ilovetools_lang') as AppLanguage | null;
+    if (saved && VALID_LANGUAGE_CODES.has(saved)) return saved;
+    const browserLang = (navigator.language || '').slice(0, 2).toLowerCase() as AppLanguage;
+    return VALID_LANGUAGE_CODES.has(browserLang) ? browserLang : 'en';
+  });
   const [searchOpen, setSearchOpen] = useState(false);
   const [siteConfig, setSiteConfig] = useState<SiteConfig>(DEFAULT_SITE_CONFIG);
   const [seoConfig, setSeoConfig] = useState<SeoConfig>(DEFAULT_SEO_CONFIG);
@@ -128,6 +155,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [toolOverrides, setToolOverrides] = useState<Record<string, ToolOverride>>({});
   const [pages, setPages] = useState<ContentPagesMap>(DEFAULT_CONTENT_PAGES);
   const [configLoaded, setConfigLoaded] = useState(false);
+  const [recentToolIds, setRecentToolIds] = useState<string[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = JSON.parse(localStorage.getItem('ilovetools_recent_tools') || '[]');
+      return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string').slice(0, 8) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [favoriteToolIds, setFavoriteToolIds] = useState<string[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = JSON.parse(localStorage.getItem('ilovetools_favorite_tools') || '[]');
+      return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string').slice(0, 24) : [];
+    } catch {
+      return [];
+    }
+  });
+  const pendingHandoffRef = useRef<{ path: string; files: File[] } | null>(null);
   const trackedVisitRef = useRef(false);
 
   const refreshConfig = useCallback(async () => {
@@ -136,7 +182,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!resp.ok) return;
       const data = (await resp.json()) as Partial<PublicAppConfig>;
       if (data.siteConfig) {
-        setSiteConfig({ ...DEFAULT_SITE_CONFIG, ...data.siteConfig });
+        setSiteConfig({
+          ...DEFAULT_SITE_CONFIG,
+          ...data.siteConfig,
+          toolLayout: normalizeToolLayout(data.siteConfig.toolLayout),
+        });
         if (data.siteConfig.accentColor) {
           document.documentElement.style.setProperty('--brand-accent', data.siteConfig.accentColor);
         }
@@ -180,8 +230,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
           ...DEFAULT_MORE_APPS_CONFIG,
           ...data.moreAppsConfig,
           items: Array.isArray(data.moreAppsConfig.items)
-            ? [...data.moreAppsConfig.items].sort((a, b) => a.position - b.position)
-            : DEFAULT_MORE_APPS_CONFIG.items,
+            ? data.moreAppsConfig.items
+                .filter((item) => item.enabled)
+                .sort((a, b) => a.position - b.position)
+            : [],
         });
       }
       if (data.toolOverrides) {
@@ -316,6 +368,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
 
+  const dir = getLanguageMeta(language).dir;
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+    document.documentElement.dir = dir;
+    try {
+      localStorage.setItem('ilovetools_lang', language);
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [language, dir]);
+
+  const setLanguage = useCallback((nextLang: AppLanguage) => {
+    if (VALID_LANGUAGE_CODES.has(nextLang)) {
+      setLanguageState(nextLang);
+    }
+  }, []);
+
+  const t = useCallback((key: TranslationKey) => translate(language, key), [language]);
+
   // SPA navigation listener
   useEffect(() => {
     const onPop = () => {
@@ -350,29 +422,100 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const trackToolUsage = useCallback((payload: TrackPayload) => {
-    fetch('/api/track', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        type: 'run',
-        toolId: payload.toolId,
-        category: payload.category,
-        filesCount: payload.filesCount ?? 1,
-        bytesIn: payload.bytesIn ?? 0,
-        bytesOut: payload.bytesOut ?? 0,
-        status: payload.status ?? 'ok',
-      }),
-    }).catch(() => {});
+  const recordRecentTool = useCallback((toolId: string) => {
+    if (!toolId) return;
+    setRecentToolIds((prev) => {
+      const next = [toolId, ...prev.filter((id) => id !== toolId)].slice(0, 8);
+      try {
+        localStorage.setItem('ilovetools_recent_tools', JSON.stringify(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
   }, []);
+
+  const toggleFavoriteTool = useCallback((toolId: string) => {
+    if (!toolId) return;
+    setFavoriteToolIds((prev) => {
+      const next = prev.includes(toolId)
+        ? prev.filter((id) => id !== toolId)
+        : [toolId, ...prev].slice(0, 24);
+      try {
+        localStorage.setItem('ilovetools_favorite_tools', JSON.stringify(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
+  }, []);
+
+  const clearRecentTools = useCallback(() => {
+    setRecentToolIds([]);
+    try {
+      localStorage.removeItem('ilovetools_recent_tools');
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const sendFilesToTool = useCallback(
+    (targetPath: string, files: File[]) => {
+      const normalized = targetPath.startsWith('/') ? targetPath : `/${targetPath}`;
+      if (files.length > 0) {
+        pendingHandoffRef.current = { path: normalized, files };
+      }
+      navigate(normalized);
+    },
+    [navigate]
+  );
+
+  const consumeHandoffFiles = useCallback((path: string): File[] => {
+    const clean = path !== '/' ? path.replace(/\/+$/, '') : '/';
+    const pending = pendingHandoffRef.current;
+    if (pending && pending.path === clean && pending.files.length > 0) {
+      pendingHandoffRef.current = null;
+      return pending.files;
+    }
+    return [];
+  }, []);
+
+  const trackToolUsage = useCallback(
+    (payload: TrackPayload) => {
+      recordRecentTool(payload.toolId);
+      fetch('/api/track', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'run',
+          toolId: payload.toolId,
+          category: payload.category,
+          filesCount: payload.filesCount ?? 1,
+          bytesIn: payload.bytesIn ?? 0,
+          bytesOut: payload.bytesOut ?? 0,
+          status: payload.status ?? 'ok',
+        }),
+      }).catch(() => {});
+    },
+    [recordRecentTool]
+  );
 
   const tools = useMemo<EffectiveTool[]>(() => {
     return TOOLS_CATALOG.map((t, idx) => {
       const ov = toolOverrides[t.id];
+      const baseName = ov?.customName?.trim() || t.name;
+      const baseDesc = ov?.customDescription?.trim() || t.shortDescription;
+      const localized = localizeToolText(
+        t.id,
+        language,
+        baseName,
+        baseDesc,
+        Boolean(ov?.customName?.trim() || ov?.customDescription?.trim())
+      );
       return {
         ...t,
-        name: ov?.customName?.trim() || t.name,
-        shortDescription: ov?.customDescription?.trim() || t.shortDescription,
+        name: localized.name,
+        shortDescription: localized.shortDescription,
         seoTitle: ov?.seoTitle?.trim() || t.seoTitle,
         seoDescription: ov?.seoDescription?.trim() || t.seoDescription,
         popular: typeof ov?.popular === 'boolean' ? ov.popular : t.popular,
@@ -380,15 +523,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
         displayOrder: typeof ov?.order === 'number' ? ov.order : idx + 1,
       };
     }).sort((a, b) => a.displayOrder - b.displayOrder);
-  }, [toolOverrides]);
+  }, [toolOverrides, language]);
 
   const enabledTools = useMemo(() => tools.filter((t) => t.enabled), [tools]);
+
+  // Automatically record tool page visits in Recent Tools
+  useEffect(() => {
+    const clean = pathname !== '/' ? pathname.replace(/\/+$/, '') : '/';
+    const match = enabledTools.find((t) => t.path === clean && !t.comingSoon);
+    if (match) {
+      recordRecentTool(match.id);
+    }
+  }, [pathname, enabledTools, recordRecentTool]);
 
   const value: AppContextValue = {
     pathname,
     navigate,
     theme,
     toggleTheme,
+    language,
+    setLanguage,
+    t,
+    dir,
     searchOpen,
     setSearchOpen,
     siteConfig,
@@ -399,6 +555,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     pages,
     tools,
     enabledTools,
+    recentToolIds,
+    favoriteToolIds,
+    toggleFavoriteTool,
+    clearRecentTools,
+    sendFilesToTool,
+    consumeHandoffFiles,
     refreshConfig,
     trackToolUsage,
     configLoaded,

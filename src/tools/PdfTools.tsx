@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowDown,
+  ArrowRight,
   ArrowUp,
   CheckCircle2,
   Copy,
@@ -12,6 +13,7 @@ import {
   RotateCw,
   Trash2,
 } from 'lucide-react';
+import { BeforeAfterSlider } from '../components/BeforeAfterSlider';
 import { FileUploadZone } from '../components/FileUploadZone';
 import { useApp } from '../context/AppContext';
 import { calcReductionPercent, copyText, downloadBlob, formatBytes, parsePageRange, stripExt } from '../utils/format';
@@ -28,6 +30,7 @@ import {
   mergePdfs,
   organizePdf,
   readPdfMetadata,
+  renderPdfPagePreview,
   renderPdfThumbnails,
   renderPdfToImages,
   repairPdf,
@@ -44,17 +47,27 @@ function ResultBox({
   originalSize,
   outputSize,
   note,
+  beforePreview,
+  afterPreview,
+  beforeLabel = 'Original (Page 1)',
+  afterLabel = 'Processed (Page 1)',
   onDownload,
   downloadLabel,
   onReset,
+  chainActions,
 }: {
   title: string;
   originalSize?: number;
   outputSize?: number;
   note?: string;
+  beforePreview?: string | null;
+  afterPreview?: string | null;
+  beforeLabel?: string;
+  afterLabel?: string;
   onDownload: () => void;
   downloadLabel: string;
   onReset: () => void;
+  chainActions?: Array<{ label: string; onClick: () => void }>;
 }) {
   const reduction =
     typeof originalSize === 'number' && typeof outputSize === 'number' && originalSize > 0
@@ -62,69 +75,101 @@ function ResultBox({
       : null;
 
   return (
-    <div className="rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/60 dark:bg-emerald-950/30 p-6">
-      <div className="flex items-start gap-3">
-        <CheckCircle2 className="w-6 h-6 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-        <div className="flex-1 min-w-0">
-          <h3 className="font-display text-lg font-semibold text-[#111827] dark:text-white">{title}</h3>
-          {note && <p className="mt-1 text-sm text-[#475569] dark:text-slate-300">{note}</p>}
-          {(typeof originalSize === 'number' || typeof outputSize === 'number') && (
-            <div className="mt-4 flex flex-wrap gap-6 text-sm tabular-nums">
-              {typeof originalSize === 'number' && (
-                <div>
-                  <span className="block text-xs text-[#64748B] dark:text-slate-400">Original size</span>
-                  <span className="font-mono font-semibold text-[#111827] dark:text-white">{formatBytes(originalSize)}</span>
-                </div>
-              )}
-              {typeof outputSize === 'number' && (
-                <div>
-                  <span className="block text-xs text-[#64748B] dark:text-slate-400">Output size</span>
-                  <span className="font-mono font-semibold text-[#111827] dark:text-white">{formatBytes(outputSize)}</span>
-                </div>
-              )}
-              {reduction !== null && (
-                <div>
-                  <span className="block text-xs text-[#64748B] dark:text-slate-400">Size change</span>
-                  <span
-                    className={`font-mono font-semibold ${
-                      reduction > 0
-                        ? 'text-emerald-700 dark:text-emerald-400'
-                        : 'text-[#475569] dark:text-slate-300'
-                    }`}
-                  >
-                    {reduction > 0 ? `-${reduction}% saved` : reduction < 0 ? `+${Math.abs(reduction)}% larger` : 'No change'}
-                  </span>
-                </div>
-              )}
+    <div className="space-y-4">
+      <div className="rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/60 dark:bg-emerald-950/30 p-6">
+        <div className="flex items-start gap-3">
+          <CheckCircle2 className="w-6 h-6 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+          <div className="flex-1 min-w-0">
+            <h3 className="font-display text-lg font-semibold text-[#111827] dark:text-white">{title}</h3>
+            {note && <p className="mt-1 text-sm text-[#475569] dark:text-slate-300">{note}</p>}
+            {(typeof originalSize === 'number' || typeof outputSize === 'number') && (
+              <div className="mt-4 flex flex-wrap gap-6 text-sm tabular-nums">
+                {typeof originalSize === 'number' && (
+                  <div>
+                    <span className="block text-xs text-[#64748B] dark:text-slate-400">Original size</span>
+                    <span className="font-mono font-semibold text-[#111827] dark:text-white">{formatBytes(originalSize)}</span>
+                  </div>
+                )}
+                {typeof outputSize === 'number' && (
+                  <div>
+                    <span className="block text-xs text-[#64748B] dark:text-slate-400">Output size</span>
+                    <span className="font-mono font-semibold text-[#111827] dark:text-white">{formatBytes(outputSize)}</span>
+                  </div>
+                )}
+                {reduction !== null && (
+                  <div>
+                    <span className="block text-xs text-[#64748B] dark:text-slate-400">Size change</span>
+                    <span
+                      className={`font-mono font-semibold ${
+                        reduction > 0
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-[#475569] dark:text-slate-300'
+                      }`}
+                    >
+                      {reduction > 0 ? `-${reduction}% saved` : reduction < 0 ? `+${Math.abs(reduction)}% larger` : 'No change'}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={onDownload}
+                className="inline-flex items-center gap-2 rounded-lg bg-[var(--brand-accent,#2563EB)] px-5 py-2.5 text-sm font-semibold text-white hover:opacity-95 transition-opacity"
+              >
+                <Download className="w-4 h-4" />
+                {downloadLabel}
+              </button>
+              <button
+                type="button"
+                onClick={onReset}
+                className="inline-flex items-center gap-2 rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-sm font-medium text-[#334155] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+              >
+                <RotateCcw className="w-4 h-4" />
+                Process another file
+              </button>
             </div>
-          )}
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={onDownload}
-              className="inline-flex items-center gap-2 rounded-lg bg-[var(--brand-accent,#2563EB)] px-5 py-2.5 text-sm font-semibold text-white hover:opacity-95 transition-opacity"
-            >
-              <Download className="w-4 h-4" />
-              {downloadLabel}
-            </button>
-            <button
-              type="button"
-              onClick={onReset}
-              className="inline-flex items-center gap-2 rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-sm font-medium text-[#334155] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
-            >
-              <RotateCcw className="w-4 h-4" />
-              Process another file
-            </button>
           </div>
         </div>
       </div>
+
+      {beforePreview && afterPreview && (
+        <BeforeAfterSlider
+          beforeSrc={beforePreview}
+          afterSrc={afterPreview}
+          beforeLabel={beforeLabel}
+          afterLabel={afterLabel}
+          beforeMeta={typeof originalSize === 'number' ? formatBytes(originalSize) : undefined}
+          afterMeta={typeof outputSize === 'number' ? formatBytes(outputSize) : undefined}
+          badgeText={reduction !== null && reduction > 0 ? `-${reduction}% smaller` : undefined}
+          checkerboard={false}
+        />
+      )}
+
+      {chainActions && chainActions.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-950/60 px-4 py-3 text-xs">
+          <span className="font-semibold text-[#475569] dark:text-slate-300 mr-1">Continue with result:</span>
+          {chainActions.map((act) => (
+            <button
+              key={act.label}
+              type="button"
+              onClick={act.onClick}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 font-medium text-[#111827] dark:text-slate-200 hover:border-blue-400 hover:text-[var(--brand-accent,#2563EB)] transition-colors"
+            >
+              {act.label}
+              <ArrowRight className="w-3 h-3" />
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
 // 1. Merge PDF
 function MergePdfTool() {
-  const { trackToolUsage } = useApp();
+  const { trackToolUsage, sendFilesToTool } = useApp();
   const [files, setFiles] = useState<File[]>([]);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -161,6 +206,7 @@ function MergePdfTool() {
   };
 
   if (result) {
+    const outFile = new File([result.blob], 'merged.pdf', { type: 'application/pdf' });
     return (
       <ResultBox
         title={`Merged ${files.length} PDF files successfully`}
@@ -172,6 +218,11 @@ function MergePdfTool() {
           setFiles([]);
           setResult(null);
         }}
+        chainActions={[
+          { label: 'Compress PDF', onClick: () => sendFilesToTool('/pdf/compress-pdf', [outFile]) },
+          { label: 'Add Watermark', onClick: () => sendFilesToTool('/pdf/add-watermark', [outFile]) },
+          { label: 'Protect PDF', onClick: () => sendFilesToTool('/pdf/protect-pdf', [outFile]) },
+        ]}
       />
     );
   }
@@ -250,11 +301,13 @@ interface CompressedPdfItem {
   method?: string;
   originalSize: number;
   outputSize?: number;
+  beforePreview?: string | null;
+  afterPreview?: string | null;
   error?: string;
 }
 
 function CompressPdfTool() {
-  const { trackToolUsage } = useApp();
+  const { trackToolUsage, sendFilesToTool } = useApp();
   const [files, setFiles] = useState<File[]>([]);
   const [level, setLevel] = useState<'low' | 'recommended' | 'high'>('recommended');
   const [progress, setProgress] = useState(0);
@@ -282,6 +335,9 @@ function CompressPdfTool() {
             const overall = Math.round(((i + pct / 100) / files.length) * 100);
             setProgress(overall);
           });
+          const [beforeThumb, afterThumb] = i === 0
+            ? await Promise.all([renderPdfPagePreview(f, 1, 720), renderPdfPagePreview(res.blob, 1, 720)])
+            : [null, null];
           out.push({
             id: `${f.name}-${i}`,
             file: f,
@@ -289,6 +345,8 @@ function CompressPdfTool() {
             method: res.method,
             originalSize: res.originalSize,
             outputSize: res.outputSize,
+            beforePreview: beforeThumb?.dataUrl || null,
+            afterPreview: afterThumb?.dataUrl || null,
           });
           totalIn += res.originalSize;
           totalOut += res.outputSize;
@@ -345,12 +403,15 @@ function CompressPdfTool() {
   if (results.length > 0 && !busy) {
     if (results.length === 1 && results[0].blob) {
       const single = results[0];
+      const outFile = new File([single.blob!], `${stripExt(single.file.name)}_compressed.pdf`, { type: 'application/pdf' });
       return (
         <ResultBox
           title="PDF compression complete"
           note={single.method}
           originalSize={single.originalSize}
           outputSize={single.outputSize}
+          beforePreview={single.beforePreview}
+          afterPreview={single.afterPreview}
           downloadLabel="Download Compressed PDF"
           onDownload={() => downloadBlob(single.blob!, `${stripExt(single.file.name)}_compressed.pdf`)}
           onReset={() => {
@@ -358,6 +419,11 @@ function CompressPdfTool() {
             setResults([]);
             setProgress(0);
           }}
+          chainActions={[
+            { label: 'Add Watermark', onClick: () => sendFilesToTool('/pdf/add-watermark', [outFile]) },
+            { label: 'Protect PDF', onClick: () => sendFilesToTool('/pdf/protect-pdf', [outFile]) },
+            { label: 'PDF to JPG', onClick: () => sendFilesToTool('/pdf/pdf-to-jpg', [outFile]) },
+          ]}
         />
       );
     }
@@ -1031,7 +1097,7 @@ function AddPageNumbersTool() {
 
 // 6. Add Watermark
 function AddWatermarkTool() {
-  const { trackToolUsage } = useApp();
+  const { trackToolUsage, sendFilesToTool } = useApp();
   const [file, setFile] = useState<File | null>(null);
   const [text, setText] = useState('CONFIDENTIAL');
   const [fontSize, setFontSize] = useState(44);
@@ -1040,7 +1106,7 @@ function AddWatermarkTool() {
   const [color, setColor] = useState('#2563EB');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [result, setResult] = useState<Blob | null>(null);
+  const [result, setResult] = useState<{ blob: Blob; beforePreview: string | null; afterPreview: string | null } | null>(null);
 
   const handleRun = async () => {
     if (!file) return;
@@ -1048,7 +1114,15 @@ function AddWatermarkTool() {
     setError('');
     try {
       const blob = await addWatermarkToPdf(file, { text, fontSize, opacity, angle, color });
-      setResult(blob);
+      const [beforeThumb, afterThumb] = await Promise.all([
+        renderPdfPagePreview(file, 1, 720),
+        renderPdfPagePreview(blob, 1, 720),
+      ]);
+      setResult({
+        blob,
+        beforePreview: beforeThumb?.dataUrl || null,
+        afterPreview: afterThumb?.dataUrl || null,
+      });
       trackToolUsage({ toolId: 'add-watermark', category: 'pdf', filesCount: 1, bytesIn: file.size, bytesOut: blob.size });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to apply watermark.');
@@ -1058,14 +1132,22 @@ function AddWatermarkTool() {
   };
 
   if (result && file) {
+    const outFile = new File([result.blob], `${stripExt(file.name)}_watermarked.pdf`, { type: 'application/pdf' });
     return (
       <ResultBox
         title="Watermark applied to all pages"
         originalSize={file.size}
-        outputSize={result.size}
+        outputSize={result.blob.size}
+        beforePreview={result.beforePreview}
+        afterPreview={result.afterPreview}
+        afterLabel="Watermarked (Page 1)"
         downloadLabel="Download Watermarked PDF"
-        onDownload={() => downloadBlob(result, `${stripExt(file.name)}_watermarked.pdf`)}
+        onDownload={() => downloadBlob(result.blob, `${stripExt(file.name)}_watermarked.pdf`)}
         onReset={() => { setFile(null); setResult(null); }}
+        chainActions={[
+          { label: 'Compress PDF', onClick: () => sendFilesToTool('/pdf/compress-pdf', [outFile]) },
+          { label: 'Protect PDF', onClick: () => sendFilesToTool('/pdf/protect-pdf', [outFile]) },
+        ]}
       />
     );
   }
@@ -1118,11 +1200,11 @@ function AddWatermarkTool() {
 
 // 7. Crop PDF
 function CropPdfTool() {
-  const { trackToolUsage } = useApp();
+  const { trackToolUsage, sendFilesToTool } = useApp();
   const [file, setFile] = useState<File | null>(null);
   const [margins, setMargins] = useState({ top: 24, right: 24, bottom: 24, left: 24 });
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<Blob | null>(null);
+  const [result, setResult] = useState<{ blob: Blob; beforePreview: string | null; afterPreview: string | null } | null>(null);
   const [error, setError] = useState('');
 
   const handleRun = async () => {
@@ -1131,7 +1213,15 @@ function CropPdfTool() {
     setError('');
     try {
       const blob = await cropPdf(file, margins);
-      setResult(blob);
+      const [beforeThumb, afterThumb] = await Promise.all([
+        renderPdfPagePreview(file, 1, 720),
+        renderPdfPagePreview(blob, 1, 720),
+      ]);
+      setResult({
+        blob,
+        beforePreview: beforeThumb?.dataUrl || null,
+        afterPreview: afterThumb?.dataUrl || null,
+      });
       trackToolUsage({ toolId: 'crop-pdf', category: 'pdf', filesCount: 1, bytesIn: file.size, bytesOut: blob.size });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Crop failed.');
@@ -1141,14 +1231,22 @@ function CropPdfTool() {
   };
 
   if (result && file) {
+    const outFile = new File([result.blob], `${stripExt(file.name)}_cropped.pdf`, { type: 'application/pdf' });
     return (
       <ResultBox
         title="PDF margins cropped"
         originalSize={file.size}
-        outputSize={result.size}
+        outputSize={result.blob.size}
+        beforePreview={result.beforePreview}
+        afterPreview={result.afterPreview}
+        afterLabel="Cropped (Page 1)"
         downloadLabel="Download Cropped PDF"
-        onDownload={() => downloadBlob(result, `${stripExt(file.name)}_cropped.pdf`)}
+        onDownload={() => downloadBlob(result.blob, `${stripExt(file.name)}_cropped.pdf`)}
         onReset={() => { setFile(null); setResult(null); }}
+        chainActions={[
+          { label: 'Compress PDF', onClick: () => sendFilesToTool('/pdf/compress-pdf', [outFile]) },
+          { label: 'Add Watermark', onClick: () => sendFilesToTool('/pdf/add-watermark', [outFile]) },
+        ]}
       />
     );
   }

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import type { AdUnitType } from '../types';
 
@@ -15,6 +15,9 @@ interface RenderableAdUnit {
   type: AdUnitType;
   adSlotId: string;
   customCode: string;
+  desktopCode?: string;
+  desktopMinHeight?: number;
+  fallbackToBanner?: boolean;
   imageUrl: string;
   linkUrl: string;
   imageAlt: string;
@@ -35,12 +38,36 @@ export function isSafeAdUrl(raw?: string): boolean {
   }
 }
 
-export function buildAdSrcDoc(rawCode: string): string {
+export function inferHtmlAdHeight(code: string, fallback: number): number {
+  if (!code) return fallback;
+  const keyMatch = code.match(/['"]?height['"]?\s*:\s*['"]?(\d{2,3})['"]?/i);
+  if (keyMatch) {
+    const parsed = Number(keyMatch[1]);
+    if (parsed >= 40 && parsed <= 600) return parsed;
+  }
+  const attrMatch = code.match(/\bheight\s*=\s*["']?(\d{2,3})(?:px)?["']?/i);
+  if (attrMatch) {
+    const parsed = Number(attrMatch[1]);
+    if (parsed >= 40 && parsed <= 600) return parsed;
+  }
+  return fallback;
+}
+
+function hashAdCode(raw: string): string {
+  let h = 5381;
+  for (let i = 0; i < raw.length; i += 1) {
+    h = ((h << 5) + h) ^ raw.charCodeAt(i);
+  }
+  return (h >>> 0).toString(36);
+}
+
+export function buildAdSrcDoc(rawCode: string, frameId?: string): string {
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="no-referrer-when-downgrade" />
   <style>
     * { box-sizing: border-box; }
     html, body {
@@ -48,19 +75,56 @@ export function buildAdSrcDoc(rawCode: string): string {
       padding: 0;
       width: 100%;
       height: 100%;
-      background: transparent;
       display: flex;
       align-items: center;
       justify-content: center;
+      background: transparent;
+      text-align: center;
       overflow: hidden;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
+    .ad-slot-inner {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      max-width: 100%;
+      margin: 0 auto;
+    }
     img, iframe {
       max-width: 100%;
+      border: 0;
+      display: block;
+      margin: 0 auto;
     }
   </style>
 </head>
-<body>${rawCode}</body>
+<body>
+  <div class="ad-slot-inner">${rawCode}</div>
+  ${
+    frameId
+      ? `<script>
+  (function(){
+    var fid = ${JSON.stringify(frameId)};
+    var box = document.querySelector('.ad-slot-inner');
+    function sendHeight(){
+      if (!box) return;
+      var h = Math.round(box.getBoundingClientRect().height);
+      if (h >= 36 && h <= 600) {
+        try { window.parent.postMessage({ type: 'ilovetools_ad_resize', frameId: fid, height: h }, window.location.origin); } catch(e){}
+      }
+    }
+    window.addEventListener('load', sendHeight);
+    if (typeof ResizeObserver !== 'undefined' && box) {
+      new ResizeObserver(sendHeight).observe(box);
+    }
+    setTimeout(sendHeight, 400);
+    setTimeout(sendHeight, 1400);
+  })();
+  </script>`
+      : ''
+  }
+</body>
 </html>`;
 }
 
@@ -118,24 +182,63 @@ export function AdSandboxFrame({
   code,
   title,
   minHeight,
+  unitId,
+  variant = 'default',
 }: {
   code: string;
   title: string;
   minHeight: number;
+  unitId?: string;
+  variant?: 'default' | 'desktop';
 }) {
+  const frameId = useId();
+  const baseHeight = Math.max(50, Math.min(600, minHeight));
+  const [measuredHeight, setMeasuredHeight] = useState<number>(baseHeight);
+
+  useEffect(() => {
+    setMeasuredHeight(baseHeight);
+  }, [baseHeight, code, unitId, variant]);
+
+  useEffect(() => {
+    const onMessage = (ev: MessageEvent) => {
+      if (typeof window !== 'undefined' && ev.origin !== window.location.origin) return;
+      const data = ev.data as { type?: string; frameId?: string; height?: number } | null;
+      if (
+        data &&
+        data.type === 'ilovetools_ad_resize' &&
+        data.frameId === frameId &&
+        typeof data.height === 'number' &&
+        data.height >= 44 &&
+        data.height <= 600
+      ) {
+        setMeasuredHeight(Math.round(data.height));
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [frameId]);
+
+  const heightPx = Math.max(50, measuredHeight);
+  const frameSrc = unitId
+    ? `/api/ad-frame/${encodeURIComponent(unitId)}?v=${hashAdCode(code)}&fid=${encodeURIComponent(frameId)}${
+        variant === 'desktop' ? '&variant=desktop' : ''
+      }`
+    : undefined;
+
   return (
     <div
       className="overflow-hidden rounded-lg border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-center"
-      style={{ minHeight: `${Math.max(40, minHeight)}px` }}
+      style={{ height: `${heightPx}px` }}
     >
       <iframe
+        key={frameSrc || hashAdCode(code)}
         title={title}
-        srcDoc={buildAdSrcDoc(code)}
-        loading="lazy"
-        sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation"
+        src={frameSrc}
+        srcDoc={frameSrc ? undefined : buildAdSrcDoc(code, frameId)}
+        sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation"
         referrerPolicy="no-referrer-when-downgrade"
         className="w-full border-0 block"
-        style={{ height: `${Math.max(40, minHeight)}px` }}
+        style={{ height: `${heightPx}px` }}
       />
     </div>
   );
@@ -164,13 +267,13 @@ export function AdImageBanner({
       decoding="async"
       referrerPolicy="no-referrer"
       className="max-w-full w-auto h-auto mx-auto block object-contain rounded-md"
-      style={{ maxHeight: `${Math.max(60, minHeight)}px` }}
+      style={{ maxHeight: `${Math.max(50, minHeight)}px` }}
     />
   );
 
   return (
     <div
-      className="overflow-hidden rounded-lg border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-2 flex items-center justify-center"
+      className="overflow-hidden rounded-lg border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-1.5 flex items-center justify-center"
       style={{ minHeight: `${Math.max(40, minHeight)}px` }}
     >
       {safeLink ? (
@@ -189,8 +292,14 @@ export function AdImageBanner({
   );
 }
 
-function isUnitConfigured(unit: RenderableAdUnit, adsenseClientId: string): boolean {
-  if (unit.type === 'html') return Boolean(unit.customCode?.trim());
+function isUnitConfigured(unit: RenderableAdUnit, adsenseClientId: string, fallbackCode = ''): boolean {
+  if (unit.type === 'html') {
+    return Boolean(
+      unit.customCode?.trim() ||
+        unit.desktopCode?.trim() ||
+        (unit.id === 'tool_sidebar' && unit.fallbackToBanner !== false && fallbackCode.trim())
+    );
+  }
   if (unit.type === 'image') return isSafeAdUrl(unit.imageUrl);
   return Boolean(adsenseClientId?.trim() && unit.adSlotId?.trim());
 }
@@ -198,20 +307,62 @@ function isUnitConfigured(unit: RenderableAdUnit, adsenseClientId: string): bool
 function SingleAdRender({
   unit,
   adsenseClientId,
+  fallbackCode = '',
 }: {
   unit: RenderableAdUnit;
   adsenseClientId: string;
+  fallbackCode?: string;
 }) {
+  const isHorizontal = unit.format === 'horizontal';
+  const usingSidebarFallback = Boolean(
+    unit.id === 'tool_sidebar' && !unit.customCode?.trim() && unit.fallbackToBanner !== false && fallbackCode.trim()
+  );
+  const effectiveDefaultCode =
+    unit.customCode?.trim() ||
+    (usingSidebarFallback ? fallbackCode.trim() : '');
+  const hasExplicitDesktopCode = Boolean(unit.desktopCode?.trim());
+  const effectiveDesktopCode = unit.desktopCode?.trim() || effectiveDefaultCode;
+
+  const mobileHeight = inferHtmlAdHeight(
+    effectiveDefaultCode,
+    usingSidebarFallback ? 50 : unit.minHeight || (unit.format === 'rectangle' ? 250 : 50)
+  );
+  const desktopHeight = hasExplicitDesktopCode
+    ? unit.desktopMinHeight || inferHtmlAdHeight(effectiveDesktopCode, 90)
+    : mobileHeight;
+
   return (
     <div className="w-full" aria-label={`Advertisement: ${unit.name}`}>
-      <div className="mb-1 text-[11px] font-medium tracking-wide text-[#94A3B8] dark:text-slate-500 text-center">
+      <div className="mb-0.5 text-[10px] font-medium tracking-wide text-[#94A3B8] dark:text-slate-500 text-center leading-tight">
         Advertisement
       </div>
-      {unit.type === 'html' && (
+      {unit.type === 'html' && isHorizontal && (
+        <>
+          <div className="hidden md:block">
+            <AdSandboxFrame
+              code={effectiveDesktopCode}
+              title={`Advertisement - ${unit.name} (Desktop)`}
+              minHeight={desktopHeight}
+              unitId={unit.id}
+              variant="desktop"
+            />
+          </div>
+          <div className="md:hidden">
+            <AdSandboxFrame
+              code={effectiveDefaultCode}
+              title={`Advertisement - ${unit.name} (Mobile)`}
+              minHeight={mobileHeight}
+              unitId={unit.id}
+            />
+          </div>
+        </>
+      )}
+      {unit.type === 'html' && !isHorizontal && (
         <AdSandboxFrame
-          code={unit.customCode}
+          code={effectiveDefaultCode}
           title={`Advertisement - ${unit.name}`}
-          minHeight={unit.minHeight || 90}
+          minHeight={mobileHeight}
+          unitId={unit.id}
         />
       )}
       {unit.type === 'image' && (
@@ -240,11 +391,14 @@ export function AdUnit({ slotId, className = '' }: AdUnitProps) {
   const trackedKeyRef = useRef<string>('');
 
   const slot = adConfig.slots[slotId];
+  const fallbackBannerCode = adConfig.slots.home_banner?.customCode || '';
   const customUnits = (adConfig.customUnits || []).filter(
-    (u) => u.enabled && u.placement === slotId && isUnitConfigured(u, adConfig.adsenseClientId)
+    (u) => u.enabled && u.placement === slotId && isUnitConfigured(u, adConfig.adsenseClientId, fallbackBannerCode)
   );
 
-  const primaryActive = Boolean(adConfig.enabled && slot?.enabled && isUnitConfigured(slot, adConfig.adsenseClientId));
+  const primaryActive = Boolean(
+    adConfig.enabled && slot?.enabled && isUnitConfigured(slot, adConfig.adsenseClientId, fallbackBannerCode)
+  );
   const showPrimaryPlaceholder = Boolean(adConfig.enabled && slot?.enabled && !primaryActive && adConfig.showPlaceholders);
   const hasRealAd = adConfig.enabled && (primaryActive || customUnits.length > 0);
 
@@ -294,23 +448,27 @@ export function AdUnit({ slotId, className = '' }: AdUnitProps) {
     <aside
       ref={containerRef}
       onClickCapture={handleAdClick}
-      className={`w-full space-y-4 ${className}`}
+      className={`w-full space-y-2 ${className}`}
       aria-label="Advertisements"
     >
       {primaryActive && slot && (
-        <SingleAdRender unit={slot} adsenseClientId={adConfig.adsenseClientId} />
+        <SingleAdRender
+          unit={slot}
+          adsenseClientId={adConfig.adsenseClientId}
+          fallbackCode={fallbackBannerCode}
+        />
       )}
 
       {showPrimaryPlaceholder && slot && (
         <div
-          className={`flex flex-col items-center justify-center rounded-xl border border-dashed border-[#CBD5E1] dark:border-slate-700 bg-[#F1F5F9]/70 dark:bg-slate-800/40 px-4 py-3 text-center ${
-            isSidebar ? 'min-h-[250px]' : 'min-h-[88px]'
+          className={`flex flex-col items-center justify-center rounded-xl border border-dashed border-[#CBD5E1] dark:border-slate-700 bg-[#F1F5F9]/70 dark:bg-slate-800/40 px-4 py-2.5 text-center ${
+            isSidebar ? 'min-h-[250px]' : 'min-h-[60px]'
           }`}
         >
           <span className="text-[11px] font-medium text-[#64748B] dark:text-slate-400">
             Advertisement
           </span>
-          <span className="mt-1 text-xs text-[#94A3B8] dark:text-slate-500">
+          <span className="mt-0.5 text-xs text-[#94A3B8] dark:text-slate-500">
             {slot.name} · Ready for AdSense, HTML/Adsterra, or banner
           </span>
         </div>

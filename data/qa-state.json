@@ -1,29 +1,19 @@
 {
   "state": {
     "lastScan": {
-      "id": "d0474ba4-754c-4433-a7b1-0c79e9037496",
-      "scannedAt": "2026-12-22T15:21:03.966Z",
+      "id": "8847c94b-db69-4420-acfa-87dbc99cccc1",
+      "scannedAt": "2026-12-23T08:59:50.246Z",
       "durationMs": 4,
-      "score": 86,
+      "score": 98,
       "summary": {
         "critical": 0,
-        "high": 1,
+        "high": 0,
         "medium": 0,
-        "low": 2,
-        "passedChecks": 35,
+        "low": 1,
+        "passedChecks": 37,
         "totalChecks": 38
       },
       "issues": [
-        {
-          "id": "links-broken-related-ids",
-          "category": "links",
-          "severity": "high",
-          "title": "Broken internal related tool IDs found",
-          "detail": "image-watermark -> compress-image, image-watermark -> resize-image, image-filters -> crop-image, image-filters -> resize-image",
-          "target": "src/data/tools.ts",
-          "autoFixable": false,
-          "manualReason": "Internal tool definitions are source-controlled; fix invalid relatedIds in code."
-        },
         {
           "id": "seo-ga4-missing",
           "category": "seo",
@@ -33,23 +23,13 @@
           "target": "seoConfig.ga4MeasurementId",
           "autoFixable": false,
           "manualReason": "Requires your external Google Analytics 4 Measurement ID."
-        },
-        {
-          "id": "runtime-error-logs",
-          "category": "runtime",
-          "severity": "low",
-          "title": "4 runtime error(s) recorded in log",
-          "detail": "Review the Error Log table below to inspect client or server exceptions.",
-          "target": "Error Logs",
-          "autoFixable": false,
-          "manualReason": "Inspect stack traces in Error Logs before clearing resolved entries."
         }
       ],
       "routeProbes": [
         {
           "path": "/",
           "status": 200,
-          "latencyMs": 0.06,
+          "latencyMs": 0.04,
           "hasTitle": true,
           "hasDescription": true,
           "hasCanonical": true,
@@ -58,7 +38,7 @@
         {
           "path": "/all-tools",
           "status": 200,
-          "latencyMs": 0.07,
+          "latencyMs": 0.05,
           "hasTitle": true,
           "hasDescription": true,
           "hasCanonical": true,
@@ -67,7 +47,7 @@
         {
           "path": "/directory",
           "status": 200,
-          "latencyMs": 0.02,
+          "latencyMs": 0.01,
           "hasTitle": true,
           "hasDescription": true,
           "hasCanonical": true,
@@ -76,7 +56,7 @@
         {
           "path": "/guides",
           "status": 200,
-          "latencyMs": 0.02,
+          "latencyMs": 0.01,
           "hasTitle": true,
           "hasDescription": true,
           "hasCanonical": true,
@@ -85,7 +65,7 @@
         {
           "path": "/pdf-tools",
           "status": 200,
-          "latencyMs": 0.01,
+          "latencyMs": 0.02,
           "hasTitle": true,
           "hasDescription": true,
           "hasCanonical": true,
@@ -103,7 +83,7 @@
         {
           "path": "/image-to-pdf",
           "status": 200,
-          "latencyMs": 0.04,
+          "latencyMs": 0.05,
           "hasTitle": true,
           "hasDescription": true,
           "hasCanonical": true,
@@ -130,7 +110,7 @@
         {
           "path": "/url-tools",
           "status": 200,
-          "latencyMs": 0.08,
+          "latencyMs": 0.09,
           "hasTitle": true,
           "hasDescription": true,
           "hasCanonical": true,
@@ -148,7 +128,7 @@
         {
           "path": "/developer-tools",
           "status": 200,
-          "latencyMs": 0.06,
+          "latencyMs": 0.01,
           "hasTitle": true,
           "hasDescription": true,
           "hasCanonical": true,
@@ -157,7 +137,7 @@
         {
           "path": "/pdf/merge-pdf",
           "status": 200,
-          "latencyMs": 0.57,
+          "latencyMs": 0.39,
           "hasTitle": true,
           "hasDescription": true,
           "hasCanonical": true,
@@ -166,7 +146,7 @@
         {
           "path": "/pdf/split-pdf",
           "status": 200,
-          "latencyMs": 0.08,
+          "latencyMs": 0.1,
           "hasTitle": true,
           "hasDescription": true,
           "hasCanonical": true,
@@ -175,7 +155,7 @@
         {
           "path": "/pdf/compress-pdf",
           "status": 200,
-          "latencyMs": 0.06,
+          "latencyMs": 0.09,
           "hasTitle": true,
           "hasDescription": true,
           "hasCanonical": true,
@@ -184,7 +164,7 @@
         {
           "path": "/pdf/organize-pdf",
           "status": 200,
-          "latencyMs": 0.22,
+          "latencyMs": 0.25,
           "hasTitle": true,
           "hasDescription": true,
           "hasCanonical": true,
@@ -193,7 +173,7 @@
         {
           "path": "/pdf/rotate-pdf",
           "status": 200,
-          "latencyMs": 0.1,
+          "latencyMs": 0.15,
           "hasTitle": true,
           "hasDescription": true,
           "hasCanonical": true,
@@ -202,7 +182,7 @@
         {
           "path": "/pdf/delete-pdf-pages",
           "status": 200,
-          "latencyMs": 0.05,
+          "latencyMs": 0.07,
           "hasTitle": true,
           "hasDescription": true,
           "hasCanonical": true,
@@ -220,7 +200,7 @@
         {
           "path": "/pdf/add-page-numbers",
           "status": 200,
-          "latencyMs": 0.04,
+          "latencyMs": 0.05,
           "hasTitle": true,
           "hasDescription": true,
           "hasCanonical": true,
@@ -229,7 +209,7 @@
         {
           "path": "/pdf/add-watermark",
           "status": 200,
-          "latencyMs": 0.03,
+          "latencyMs": 0.06,
           "hasTitle": true,
           "hasDescription": true,
           "hasCanonical": true,
@@ -238,7 +218,7 @@
         {
           "path": "/pdf/batch-watermark-pdf",
           "status": 200,
-          "latencyMs": 0.04,
+          "latencyMs": 0.07,
           "hasTitle": true,
           "hasDescription": true,
           "hasCanonical": true,
@@ -256,7 +236,7 @@
         {
           "path": "/pdf/repair-pdf",
           "status": 200,
-          "latencyMs": 0.03,
+          "latencyMs": 0.04,
           "hasTitle": true,
           "hasDescription": true,
           "hasCanonical": true,
@@ -264,11 +244,11 @@
         }
       ],
       "bundleStats": {
-        "jsFiles": 1,
+        "jsFiles": 29,
         "cssFiles": 1,
-        "totalBundleKb": 6402.5,
-        "largestAssetName": "index-BNmHc2iU.js",
-        "largestAssetKb": 5057.6
+        "totalBundleKb": 6484.7,
+        "largestAssetName": "pdf.worker.min-CIqJB0yW.mjs",
+        "largestAssetKb": 1242.1
       },
       "securityPosture": {
         "adminPasscodeCustom": true,
@@ -278,12 +258,24 @@
         "ga4ApiConfigured": false,
         "adsenseApiConfigured": false
       },
-      "lastBackupAt": "2026-12-22T15:21:03.962Z"
+      "lastBackupAt": "2026-12-23T08:59:50.241Z"
     },
     "errorLogs": [],
     "fixHistory": [],
-    "lastBackupAt": "2026-12-22T15:21:03.962Z",
+    "lastBackupAt": "2026-12-23T08:59:50.241Z",
     "monitorHistory": [
+      {
+        "checkedAt": "2026-12-23T08:59:50.246Z",
+        "healthy": true,
+        "score": 98,
+        "issuesCount": 1
+      },
+      {
+        "checkedAt": "2026-12-23T08:56:58.010Z",
+        "healthy": true,
+        "score": 98,
+        "issuesCount": 1
+      },
       {
         "checkedAt": "2026-12-22T15:21:03.966Z",
         "healthy": false,

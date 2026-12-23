@@ -12,8 +12,9 @@ import type { Request, Response, NextFunction } from 'express';
 import sanitizeHtml from 'sanitize-html';
 import { createServer as createViteServer } from 'vite';
 import { DEFAULT_MORE_APPS_CONFIG } from './src/data/defaultMoreApps.ts';
+import { normalizeToolLayout } from './src/data/defaultToolLayout.ts';
 import { GUIDES_CATALOG } from './src/data/guides.ts';
-import type { MoreAppItem, MoreAppsConfig } from './src/types.ts';
+import type { MoreAppItem, MoreAppsConfig, ToolLayoutConfig } from './src/types.ts';
 import {
   buildAiIndexJson,
   buildDefaultSitemapEntries,
@@ -75,6 +76,7 @@ interface SiteConfig {
   announcementUrl: string;
   maintenanceMode: boolean;
   maintenanceMessage: string;
+  toolLayout?: ToolLayoutConfig;
 }
 
 interface SeoRedirect {
@@ -134,6 +136,9 @@ interface AdSlotConfig {
   type: AdUnitType;
   adSlotId: string;
   customCode: string;
+  desktopCode?: string;
+  desktopMinHeight?: number;
+  fallbackToBanner?: boolean;
   imageUrl: string;
   linkUrl: string;
   imageAlt: string;
@@ -911,7 +916,21 @@ function loadStore(): StoreData {
         ),
         customUnits: Array.isArray(parsed.adConfig?.customUnits) ? parsed.adConfig.customUnits : [],
       },
-      moreAppsConfig: sanitizeMoreAppsConfig(parsed.moreAppsConfig, defaults.moreAppsConfig),
+      moreAppsConfig: sanitizeMoreAppsConfig(
+        parsed.moreAppsConfig && Array.isArray(parsed.moreAppsConfig.items)
+          ? {
+              ...parsed.moreAppsConfig,
+              items: parsed.moreAppsConfig.items.map((item) => {
+                const rawLink = typeof item?.linkUrl === 'string' ? item.linkUrl.trim() : '';
+                const baseOrigin = (parsed.siteConfig?.siteUrl || defaults.siteConfig.siteUrl || 'https://ilovetools.thardstudio.com').replace(/\/+$/, '');
+                return rawLink.startsWith('/') && !rawLink.startsWith('//')
+                  ? { ...item, linkUrl: `${baseOrigin}${rawLink}` }
+                  : item;
+              }),
+            }
+          : parsed.moreAppsConfig,
+        defaults.moreAppsConfig
+      ),
       toolOverrides: parsed.toolOverrides || {},
       shortLinks: Array.isArray(parsed.shortLinks) ? parsed.shortLinks : [],
       pages: {
@@ -1294,9 +1313,6 @@ function sanitizeSafeHref(value: unknown): string {
   if (typeof value !== 'string') return '';
   const trimmed = value.trim().slice(0, 400);
   if (!trimmed || /[\u0000-\u001f\u007f\\]/.test(trimmed)) return '';
-  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
-    return trimmed;
-  }
   try {
     const u = new URL(trimmed);
     if (u.protocol === 'http:' || u.protocol === 'https:') {
@@ -1607,10 +1623,114 @@ ${urls}
       siteConfig: store.siteConfig,
       seoConfig: { ...publicSeoConfig, sitemapToolPaths: [] },
       adConfig: store.adConfig,
-      moreAppsConfig: store.moreAppsConfig,
+      moreAppsConfig: {
+        ...store.moreAppsConfig,
+        items: store.moreAppsConfig.items
+          .filter((item) => item.enabled)
+          .sort((a, b) => a.position - b.position),
+      },
       toolOverrides: store.toolOverrides,
       pages: store.pages,
     });
+  });
+
+  // Real-origin iframe document for configured HTML/JS ad networks (prevents about:srcdoc null-origin blocking)
+  app.get('/api/ad-frame/:unitId', (req: Request, res: Response) => {
+    const unitId = String(req.params.unitId || '').trim();
+    const variant = String(req.query.variant || '').trim();
+    if (!store.adConfig.enabled || !unitId) {
+      res.status(204).end();
+      return;
+    }
+    const slotUnit = store.adConfig.slots[unitId];
+    const customUnit = (store.adConfig.customUnits || []).find((u) => u.id === unitId);
+    const unit = slotUnit || customUnit;
+    if (!unit || !unit.enabled || unit.type !== 'html') {
+      res.status(204).end();
+      return;
+    }
+    const bannerFallback = store.adConfig.slots.home_banner?.customCode?.trim() || '';
+    let htmlSnippet = '';
+    if (slotUnit && variant === 'desktop' && slotUnit.desktopCode?.trim()) {
+      htmlSnippet = slotUnit.desktopCode.trim();
+    } else if (unit.customCode?.trim()) {
+      htmlSnippet = unit.customCode.trim();
+    } else if (slotUnit && slotUnit.id === 'tool_sidebar' && slotUnit.fallbackToBanner !== false && bannerFallback) {
+      htmlSnippet = bannerFallback;
+    } else if (slotUnit && variant === 'desktop' && slotUnit.fallbackToBanner !== false && bannerFallback) {
+      htmlSnippet = bannerFallback;
+    }
+
+    if (!htmlSnippet) {
+      res.status(204).end();
+      return;
+    }
+    const safeFrameId = String(req.query.fid || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
+    res.setHeader('Cache-Control', 'no-store');
+    res.type('text/html; charset=utf-8').send(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="no-referrer-when-downgrade" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: transparent;
+      text-align: center;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .ad-slot-inner {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      max-width: 100%;
+      margin: 0 auto;
+    }
+    img, iframe {
+      max-width: 100%;
+      border: 0;
+      display: block;
+      margin: 0 auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="ad-slot-inner">${htmlSnippet}</div>
+  ${
+    safeFrameId
+      ? `<script>
+  (function(){
+    var fid = ${JSON.stringify(safeFrameId)};
+    var box = document.querySelector('.ad-slot-inner');
+    function sendHeight(){
+      if (!box) return;
+      var h = Math.round(box.getBoundingClientRect().height);
+      if (h >= 44 && h <= 600) {
+        try { window.parent.postMessage({ type: 'ilovetools_ad_resize', frameId: fid, height: h }, window.location.origin); } catch(e){}
+      }
+    }
+    window.addEventListener('load', sendHeight);
+    if (typeof ResizeObserver !== 'undefined' && box) {
+      new ResizeObserver(sendHeight).observe(box);
+    }
+    setTimeout(sendHeight, 400);
+    setTimeout(sendHeight, 1400);
+  })();
+  </script>`
+      : ''
+  }
+</body>
+</html>`);
   });
 
   // Client runtime error telemetry endpoint
@@ -2112,6 +2232,13 @@ ${urls}
   app.put('/api/admin/site-config', requireAdmin, (req: Request, res: Response) => {
     const body = (req.body || {}) as Partial<SiteConfig>;
     const cur = store.siteConfig;
+    const incomingLayout = body.toolLayout;
+    const curLayout = cur.toolLayout;
+    const nextToolLayout =
+      incomingLayout && typeof incomingLayout === 'object'
+        ? normalizeToolLayout(incomingLayout)
+        : curLayout;
+
     store.siteConfig = {
       brandName: typeof body.brandName === 'string' && body.brandName.trim() ? body.brandName.trim().slice(0, 40) : cur.brandName,
       tagline: typeof body.tagline === 'string' ? body.tagline.trim().slice(0, 120) : cur.tagline,
@@ -2130,6 +2257,7 @@ ${urls}
       announcementUrl: sanitizeOptionalUrl(body.announcementUrl),
       maintenanceMode: Boolean(body.maintenanceMode),
       maintenanceMessage: typeof body.maintenanceMessage === 'string' ? body.maintenanceMessage.trim().slice(0, 260) : cur.maintenanceMessage,
+      ...(nextToolLayout ? { toolLayout: nextToolLayout } : {}),
     };
     saveStore(store);
     res.json({ ok: true, siteConfig: store.siteConfig });
@@ -2430,6 +2558,9 @@ ${urls}
             type: validType(incoming.type),
             adSlotId: typeof incoming.adSlotId === 'string' ? incoming.adSlotId.replace(/[^0-9]/g, '').slice(0, 24) : '',
             customCode: typeof incoming.customCode === 'string' ? incoming.customCode.slice(0, 25000) : '',
+            desktopCode: typeof incoming.desktopCode === 'string' ? incoming.desktopCode.slice(0, 25000) : '',
+            desktopMinHeight: Math.max(40, Math.min(800, Math.floor(Number(incoming.desktopMinHeight) || cur.slots[key].desktopMinHeight || 90))),
+            fallbackToBanner: incoming.fallbackToBanner !== false,
             imageUrl: sanitizeOptionalUrl(incoming.imageUrl),
             linkUrl: sanitizeOptionalUrl(incoming.linkUrl),
             imageAlt: typeof incoming.imageAlt === 'string' ? incoming.imageAlt.trim().slice(0, 120) : '',

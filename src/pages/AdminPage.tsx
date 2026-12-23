@@ -27,6 +27,7 @@ import {
   KeyRound,
   Layers,
   LayoutGrid,
+  LayoutTemplate,
   Link2,
   Loader2,
   LogOut,
@@ -54,6 +55,7 @@ import { AdminAppManager } from '../components/AdminAppManager';
 import { AdminAdAnalyticsPanel, AdminBugFinderPanel } from '../components/AdminOpsPanels';
 import { AdminPagesEditor } from '../components/AdminPagesEditor';
 import { AdminSitemapManager } from '../components/AdminSitemapManager';
+import { AdminToolLayoutDesigner } from '../components/AdminToolLayoutDesigner';
 import { Logo } from '../components/Logo';
 import { SeoHead } from '../components/SeoHead';
 import { useApp } from '../context/AppContext';
@@ -83,6 +85,7 @@ type AdminTab =
   | 'stats'
   | 'ad-analytics'
   | 'tools'
+  | 'tool-layout'
   | 'apps'
   | 'ads'
   | 'branding'
@@ -97,7 +100,8 @@ const NAV_ITEMS: Array<{ id: AdminTab; label: string; icon: typeof LayoutGrid }>
   { id: 'stats', label: 'Statistics', icon: BarChart3 },
   { id: 'ad-analytics', label: 'Ad Analytics', icon: TrendingUp },
   { id: 'tools', label: 'Tool Manager', icon: SlidersHorizontal },
-  { id: 'apps', label: 'App Manager', icon: Layers },
+  { id: 'tool-layout', label: 'Tool Layout', icon: LayoutTemplate },
+  { id: 'apps', label: 'More Apps', icon: Layers },
   { id: 'ads', label: 'Ads Manager', icon: Megaphone },
   { id: 'branding', label: 'Customization', icon: Palette },
   { id: 'pages', label: 'Pages & Legal', icon: FileText },
@@ -916,7 +920,16 @@ export function AdminPage() {
           {/* BRANDING & CUSTOMIZATION */}
           {tab === 'branding' && siteDraft && (
             <div className="rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-5">
-              <h2 className="font-display text-lg font-semibold text-[#111827] dark:text-white">Brand &amp; Layout Customization</h2>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="font-display text-lg font-semibold text-[#111827] dark:text-white">Brand &amp; Layout Customization</h2>
+                <button
+                  type="button"
+                  onClick={() => setTab('tool-layout')}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] dark:border-slate-700 px-3 py-1.5 text-xs font-semibold text-[var(--brand-accent,#2563EB)] hover:bg-[#F8FAFC] dark:hover:bg-slate-800"
+                >
+                  <LayoutTemplate className="w-3.5 h-3.5" /> Open Drag-and-Drop Tool Layout Designer
+                </button>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
                 <label><span className="block font-medium mb-1">Brand Name</span><input type="text" value={siteDraft.brandName} onChange={(e) => setSiteDraft({ ...siteDraft, brandName: e.target.value })} className="w-full rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" /></label>
                 <label><span className="block font-medium mb-1">Parent Brand</span><input type="text" value={siteDraft.parentBrand} onChange={(e) => setSiteDraft({ ...siteDraft, parentBrand: e.target.value })} className="w-full rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" /></label>
@@ -955,6 +968,22 @@ export function AdminPage() {
                 <Save className="w-4 h-4" /> Save Customization
               </button>
             </div>
+          )}
+
+          {/* TOOL PAGE LAYOUT DESIGNER */}
+          {tab === 'tool-layout' && siteDraft && (
+            <AdminToolLayoutDesigner
+              siteDraft={siteDraft}
+              setSiteDraft={setSiteDraft}
+              saving={saving}
+              onSave={async (nextSite) => {
+                const res = await apiMutate('/api/admin/site-config', 'PUT', nextSite);
+                if (res?.siteConfig) {
+                  setSiteDraft(res.siteConfig as SiteConfig);
+                  showToast('Tool page layout saved');
+                }
+              }}
+            />
           )}
 
           {/* TOOL MANAGER */}
@@ -1052,17 +1081,17 @@ export function AdminPage() {
             </div>
           )}
 
-          {/* APP MANAGER */}
+          {/* MORE APPS */}
           {tab === 'apps' && (
             <AdminAppManager
               draft={moreAppsDraft}
               setDraft={setMoreAppsDraft}
               saving={saving}
-              onSave={async () => {
-                const res = await apiMutate('/api/admin/more-apps', 'PUT', moreAppsDraft);
+              onSaveConfig={async (nextConfig) => {
+                const res = await apiMutate('/api/admin/more-apps', 'PUT', nextConfig);
                 if (res?.moreAppsConfig) {
                   setMoreAppsDraft(res.moreAppsConfig as MoreAppsConfig);
-                  showToast('App Manager saved');
+                  showToast('More Apps updated');
                 }
               }}
             />
@@ -1257,30 +1286,82 @@ export function AdminPage() {
                         )}
 
                         {unitType === 'html' && (
-                          <div className="space-y-2 text-xs">
-                            <div className="flex items-center gap-1.5 font-medium text-[#475569] dark:text-slate-300">
-                              <Code2 className="w-3.5 h-3.5" />
-                              Paste HTML / JavaScript / Adsterra / iframe ad code
+                          <div className="space-y-3 text-xs">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 font-medium text-[#475569] dark:text-slate-300">
+                                <Code2 className="w-3.5 h-3.5" />
+                                {slot.id === 'tool_sidebar'
+                                  ? 'Desktop Sidebar 300×250 HTML / JS Code'
+                                  : slot.format === 'horizontal'
+                                    ? 'Primary / Mobile 320×50 HTML / JS Code'
+                                    : 'HTML / JavaScript / Adsterra / iframe ad code'}
+                              </div>
+                              {slot.id === 'tool_sidebar' && (
+                                <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#475569] dark:text-slate-300">
+                                  <input
+                                    type="checkbox"
+                                    checked={slot.fallbackToBanner !== false}
+                                    onChange={(e) => updateSlot({ fallbackToBanner: e.target.checked })}
+                                    className="accent-blue-600"
+                                  />
+                                  Fallback to Homepage Banner when empty
+                                </label>
+                              )}
                             </div>
                             <textarea
-                              rows={5}
+                              rows={4}
                               spellCheck={false}
                               value={slot.customCode || ''}
                               onChange={(e) => updateSlot({ customCode: e.target.value })}
-                              placeholder={'<script type="text/javascript">\n  atOptions = { ... };\n</script>\n<script type="text/javascript" src="https://..."></script>'}
+                              placeholder={
+                                slot.id === 'tool_sidebar'
+                                  ? 'Paste 300×250 ad script here (or leave blank to use Homepage Banner fallback)'
+                                  : '<script>\n  atOptions = { ... };\n</script>\n<script src="https://..."></script>'
+                              }
                               className="w-full rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 p-3 font-mono text-xs leading-relaxed"
                             />
+
+                            {slot.format === 'horizontal' && (
+                              <div className="rounded-lg border border-[#E2E8F0] dark:border-slate-800 bg-white/80 dark:bg-slate-900/60 p-3 space-y-2">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="font-medium text-[#475569] dark:text-slate-300">
+                                    Desktop 728×90 Leaderboard Override (Optional — falls back to primary script above)
+                                  </span>
+                                  <label className="inline-flex items-center gap-1.5 text-[11px] text-[#64748B]">
+                                    Desktop Height
+                                    <input
+                                      type="number"
+                                      min={50}
+                                      max={400}
+                                      value={slot.desktopMinHeight || 90}
+                                      onChange={(e) => updateSlot({ desktopMinHeight: Number(e.target.value) || 90 })}
+                                      className="w-16 rounded-md border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-mono"
+                                    />
+                                    px
+                                  </label>
+                                </div>
+                                <textarea
+                                  rows={3}
+                                  spellCheck={false}
+                                  value={slot.desktopCode || ''}
+                                  onChange={(e) => updateSlot({ desktopCode: e.target.value })}
+                                  placeholder="Optional 728×90 script for desktop viewports (>=768px)"
+                                  className="w-full rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 font-mono text-xs leading-relaxed"
+                                />
+                              </div>
+                            )}
+
                             <p className="text-[11px] text-[#64748B] dark:text-slate-400">
-                              Rendered inside a sandboxed iframe so third-party scripts stay isolated from tool pages.
+                              Rendered inside a real-origin sandboxed iframe so third-party scripts initialize properly and stay isolated.
                             </p>
                             {isPreview && (
                               <div className="pt-2">
                                 <span className="block text-[11px] font-medium text-[#64748B] mb-1">
                                   Live Sandboxed Preview
                                 </span>
-                                {slot.customCode?.trim() ? (
+                                {(slot.customCode?.trim() || slot.desktopCode?.trim()) ? (
                                   <AdSandboxFrame
-                                    code={slot.customCode}
+                                    code={slot.customCode || slot.desktopCode || ''}
                                     title={`Preview - ${slot.name}`}
                                     minHeight={slot.minHeight || 90}
                                   />

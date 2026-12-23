@@ -26,6 +26,36 @@ export interface ToolDefinition {
   seoDescription?: string;
 }
 
+export type ToolLayoutPresetMode = 'sidebar-right' | 'sidebar-left' | 'centered' | 'wide';
+export type ToolHeaderStyle = 'standard' | 'compact';
+export type ToolSurfaceStyle = 'card' | 'elevated' | 'minimal';
+export type ToolMainBlockId =
+  | 'header'
+  | 'ad_top'
+  | 'workspace'
+  | 'ad_bottom'
+  | 'formats'
+  | 'steps'
+  | 'faqs'
+  | 'related';
+export type ToolSidebarBlockId = 'sidebar_ad' | 'sidebar_pinned_recent' | 'sidebar_quick_links';
+
+export interface ToolLayoutBlock<T extends string> {
+  id: T;
+  visible: boolean;
+}
+
+export interface ToolLayoutConfig {
+  mode: ToolLayoutPresetMode;
+  headerStyle: ToolHeaderStyle;
+  surfaceStyle: ToolSurfaceStyle;
+  showBreadcrumbs: boolean;
+  showToolIcon: boolean;
+  stickySidebar: boolean;
+  mainBlocks: Array<ToolLayoutBlock<ToolMainBlockId>>;
+  sidebarBlocks: Array<ToolLayoutBlock<ToolSidebarBlockId>>;
+}
+
 export interface SiteConfig {
   brandName: string;
   tagline: string;
@@ -44,6 +74,7 @@ export interface SiteConfig {
   announcementUrl: string;
   maintenanceMode: boolean;
   maintenanceMessage: string;
+  toolLayout?: ToolLayoutConfig;
 }
 
 export interface SeoRedirect {
@@ -122,6 +153,9 @@ export interface AdSlotConfig {
   type: AdUnitType;
   adSlotId: string;
   customCode: string;
+  desktopCode?: string;
+  desktopMinHeight?: number;
+  fallbackToBanner?: boolean;
   imageUrl: string;
   linkUrl: string;
   imageAlt: string;

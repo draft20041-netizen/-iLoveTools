@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  ArrowRight,
   Copy,
   Download,
   FileArchive,
@@ -11,6 +12,7 @@ import {
   RotateCw,
   Unlock,
 } from 'lucide-react';
+import { BeforeAfterSlider } from '../components/BeforeAfterSlider';
 import { FileUploadZone } from '../components/FileUploadZone';
 import { PhotoAdjustmentsPanel } from '../components/PhotoAdjustmentsPanel';
 import { useApp } from '../context/AppContext';
@@ -46,7 +48,7 @@ function BatchImageTool({
   isScreenshot?: boolean;
   lockedFormat?: boolean;
 }) {
-  const { trackToolUsage } = useApp();
+  const { trackToolUsage, sendFilesToTool } = useApp();
   const [files, setFiles] = useState<File[]>([]);
   const [format, setFormat] = useState<OutputImageFormat>(defaultFormat || 'image/webp');
   const [quality, setQuality] = useState(isMetadataStrip ? 92 : isScreenshot ? 76 : 78);
@@ -54,13 +56,17 @@ function BatchImageTool({
   const [bgColor, setBgColor] = useState('#FFFFFF');
   const [filters, setFilters] = useState<Required<ImageFilterOptions>>({ ...DEFAULT_IMAGE_FILTERS });
   const [busy, setBusy] = useState(false);
-  const [results, setResults] = useState<Array<{ file: File; out: ProcessedImageResult }>>([]);
+  const [results, setResults] = useState<Array<{ file: File; beforeUrl: string; origWidth: number; origHeight: number; out: ProcessedImageResult }>>([]);
+  const [selectedIdx, setSelectedIdx] = useState(0);
   const [error, setError] = useState('');
   const avifOk = supportsAvifEncoding();
 
   useEffect(() => {
     return () => {
-      results.forEach((r) => URL.revokeObjectURL(r.out.dataUrl));
+      results.forEach((r) => {
+        URL.revokeObjectURL(r.beforeUrl);
+        URL.revokeObjectURL(r.out.dataUrl);
+      });
     };
   }, [results]);
 
@@ -69,17 +75,14 @@ function BatchImageTool({
     setBusy(true);
     setError('');
     try {
-      const processed: Array<{ file: File; out: ProcessedImageResult }> = [];
+      const processed: Array<{ file: File; beforeUrl: string; origWidth: number; origHeight: number; out: ProcessedImageResult }> = [];
       for (const f of files) {
+        const { img, url: beforeUrl } = await loadImageElement(f);
         let width: number | undefined;
         let height: number | undefined;
-        if (maxWidth > 0) {
-          const { img, url } = await loadImageElement(f);
-          URL.revokeObjectURL(url);
-          if (img.naturalWidth > maxWidth) {
-            width = maxWidth;
-            height = Math.round((img.naturalHeight / img.naturalWidth) * maxWidth);
-          }
+        if (maxWidth > 0 && img.naturalWidth > maxWidth) {
+          width = maxWidth;
+          height = Math.round((img.naturalHeight / img.naturalWidth) * maxWidth);
         }
         const chosenFormat = isMetadataStrip
           ? (f.type === 'image/png' ? 'image/png' : f.type === 'image/webp' ? 'image/webp' : 'image/jpeg')
@@ -92,9 +95,10 @@ function BatchImageTool({
           backgroundColor: chosenFormat === 'image/jpeg' ? bgColor : undefined,
           filters: !isMetadataStrip && hasActiveImageFilters(filters) ? filters : undefined,
         });
-        processed.push({ file: f, out });
+        processed.push({ file: f, beforeUrl, origWidth: img.naturalWidth, origHeight: img.naturalHeight, out });
       }
       setResults(processed);
+      setSelectedIdx(0);
       const totalIn = processed.reduce((s, x) => s + x.out.originalSize, 0);
       const totalOut = processed.reduce((s, x) => s + x.out.outputSize, 0);
       trackToolUsage({ toolId, category: 'image', filesCount: processed.length, bytesIn: totalIn, bytesOut: totalOut });
@@ -188,50 +192,110 @@ function BatchImageTool({
 
       {error && <p className="text-sm text-rose-600">{error}</p>}
 
-      {results.length > 0 && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/60 dark:bg-emerald-950/30 p-4">
-            <div className="text-sm tabular-nums">
-              <strong className="text-[#111827] dark:text-white">{results.length} image(s) ready</strong>
-              <span className="ml-3 text-[#475569] dark:text-slate-300">
-                {formatBytes(totalIn)} → {formatBytes(totalOut)}{' '}
-                <strong className={totalSaved >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-600'}>
-                  ({totalSaved > 0 ? `-${totalSaved}%` : totalSaved < 0 ? `+${Math.abs(totalSaved)}%` : '0%'})
-                </strong>
-              </span>
+      {results.length > 0 && (() => {
+        const activeResult = results[selectedIdx] || results[0];
+        const activeSaved = calcReductionPercent(activeResult.out.originalSize, activeResult.out.outputSize);
+        const outputFiles = results.map(
+          (r) => new File([r.out.blob], `${stripExt(r.file.name)}.${r.out.ext}`, { type: r.out.blob.type || 'image/png' })
+        );
+        return (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/60 dark:bg-emerald-950/30 p-4">
+              <div className="text-sm tabular-nums">
+                <strong className="text-[#111827] dark:text-white">{results.length} image(s) ready</strong>
+                <span className="ml-3 text-[#475569] dark:text-slate-300">
+                  {formatBytes(totalIn)} → {formatBytes(totalOut)}{' '}
+                  <strong className={totalSaved >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-600'}>
+                    ({totalSaved > 0 ? `-${totalSaved}%` : totalSaved < 0 ? `+${Math.abs(totalSaved)}%` : '0%'})
+                  </strong>
+                </span>
+              </div>
+              {results.length > 1 && (
+                <button type="button" onClick={handleDownloadAll} className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--brand-accent,#2563EB)] px-4 py-2 text-xs font-semibold text-white">
+                  <FileArchive className="w-4 h-4" /> Download ZIP
+                </button>
+              )}
             </div>
-            {results.length > 1 && (
-              <button type="button" onClick={handleDownloadAll} className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--brand-accent,#2563EB)] px-4 py-2 text-xs font-semibold text-white">
-                <FileArchive className="w-4 h-4" /> Download ZIP
-              </button>
-            )}
-          </div>
 
-          <div className="divide-y divide-[#E2E8F0] dark:divide-slate-800 rounded-xl border border-[#E2E8F0] dark:border-slate-800 overflow-hidden">
-            {results.map((r, i) => {
-              const saved = calcReductionPercent(r.out.originalSize, r.out.outputSize);
-              return (
-                <div key={i} className="flex flex-wrap items-center gap-4 p-3.5 bg-white dark:bg-slate-900">
-                  <img src={r.out.dataUrl} alt={r.file.name} loading="lazy" decoding="async" width={48} height={48} className="h-12 w-12 rounded-lg object-cover border border-slate-200 dark:border-slate-700" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-[#111827] dark:text-white truncate">{stripExt(r.file.name)}.{r.out.ext}</p>
-                    <p className="text-xs text-[#64748B] dark:text-slate-400 font-mono tabular-nums">
-                      {r.out.width}×{r.out.height} · {formatBytes(r.out.originalSize)} → {formatBytes(r.out.outputSize)} ({saved > 0 ? `-${saved}%` : saved < 0 ? `+${Math.abs(saved)}%` : '0%'})
-                    </p>
-                  </div>
+            {results.length > 1 && (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="font-medium text-[#64748B] dark:text-slate-400">Preview comparison:</span>
+                {results.map((r, i) => (
                   <button
+                    key={i}
                     type="button"
-                    onClick={() => downloadBlob(r.out.blob, `${stripExt(r.file.name)}.${r.out.ext}`)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] dark:border-slate-700 px-3 py-2 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800"
+                    onClick={() => setSelectedIdx(i)}
+                    className={`rounded-md px-2.5 py-1 max-w-[180px] truncate transition-colors ${
+                      i === selectedIdx
+                        ? 'bg-[var(--brand-accent,#2563EB)] text-white font-semibold'
+                        : 'border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 text-[#475569] dark:text-slate-300'
+                    }`}
                   >
-                    <Download className="w-3.5 h-3.5" /> Download
+                    {r.file.name}
                   </button>
-                </div>
-              );
-            })}
+                ))}
+              </div>
+            )}
+
+            <BeforeAfterSlider
+              beforeSrc={activeResult.beforeUrl}
+              afterSrc={activeResult.out.dataUrl}
+              beforeLabel="Original"
+              afterLabel="Processed"
+              beforeMeta={`${activeResult.origWidth}×${activeResult.origHeight} · ${formatBytes(activeResult.out.originalSize)}`}
+              afterMeta={`${activeResult.out.width}×${activeResult.out.height} · ${formatBytes(activeResult.out.outputSize)}`}
+              badgeText={activeSaved > 0 ? `-${activeSaved}% smaller` : activeSaved < 0 ? `+${Math.abs(activeSaved)}%` : 'Same size'}
+            />
+
+            <div className="divide-y divide-[#E2E8F0] dark:divide-slate-800 rounded-xl border border-[#E2E8F0] dark:border-slate-800 overflow-hidden">
+              {results.map((r, i) => {
+                const saved = calcReductionPercent(r.out.originalSize, r.out.outputSize);
+                return (
+                  <div key={i} className="flex flex-wrap items-center gap-4 p-3.5 bg-white dark:bg-slate-900">
+                    <img src={r.out.dataUrl} alt={r.file.name} loading="lazy" decoding="async" width={48} height={48} className="h-12 w-12 rounded-lg object-cover border border-slate-200 dark:border-slate-700" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-[#111827] dark:text-white truncate">{stripExt(r.file.name)}.{r.out.ext}</p>
+                      <p className="text-xs text-[#64748B] dark:text-slate-400 font-mono tabular-nums">
+                        {r.out.width}×{r.out.height} · {formatBytes(r.out.originalSize)} → {formatBytes(r.out.outputSize)} ({saved > 0 ? `-${saved}%` : saved < 0 ? `+${Math.abs(saved)}%` : '0%'})
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => downloadBlob(r.out.blob, `${stripExt(r.file.name)}.${r.out.ext}`)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] dark:border-slate-700 px-3 py-2 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800"
+                    >
+                      <Download className="w-3.5 h-3.5" /> Download
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Workflow Chaining */}
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-950/60 px-4 py-3 text-xs">
+              <span className="font-semibold text-[#475569] dark:text-slate-300 mr-1">Continue with result:</span>
+              {[
+                { label: 'Resize Image', path: '/image/image-resizer' },
+                { label: 'Add Watermark', path: '/image/image-watermark' },
+                { label: 'Remove Background', path: '/image/background-remover' },
+                { label: 'JPG to PDF', path: '/pdf/jpg-to-pdf' },
+              ]
+                .filter((opt) => !opt.path.endsWith(`/${toolId}`))
+                .map((opt) => (
+                  <button
+                    key={opt.path}
+                    type="button"
+                    onClick={() => sendFilesToTool(opt.path, outputFiles)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 font-medium text-[#111827] dark:text-slate-200 hover:border-blue-400 hover:text-[var(--brand-accent,#2563EB)] transition-colors"
+                  >
+                    {opt.label}
+                    <ArrowRight className="w-3 h-3" />
+                  </button>
+                ))}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }
@@ -542,6 +606,17 @@ function ImageResizerTool() {
               </div>
             </div>
           </div>
+
+          {results.length > 0 && items[0] && (
+            <BeforeAfterSlider
+              beforeSrc={items[0].url}
+              afterSrc={results[0].out.dataUrl}
+              beforeLabel="Original"
+              afterLabel="Resized"
+              beforeMeta={`${items[0].w}×${items[0].h} · ${formatBytes(results[0].out.originalSize)}`}
+              afterMeta={`${results[0].out.width}×${results[0].out.height} · ${formatBytes(results[0].out.outputSize)}`}
+            />
+          )}
 
           {results.length > 1 && (
             <div className="divide-y divide-[#E2E8F0] dark:divide-slate-800 rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
@@ -992,6 +1067,7 @@ function PassportPhotoTool() {
 function BackgroundRemoverTool() {
   const { trackToolUsage } = useApp();
   const [file, setFile] = useState<File | null>(null);
+  const [origUrl, setOrigUrl] = useState('');
   const [targetRgb, setTargetRgb] = useState<[number, number, number]>([255, 255, 255]);
   const [tolerance, setTolerance] = useState(18);
   const [edgeSoftness, setEdgeSoftness] = useState(12);
@@ -1000,10 +1076,20 @@ function BackgroundRemoverTool() {
   const [outputBlob, setOutputBlob] = useState<Blob | null>(null);
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    return () => {
+      if (origUrl) URL.revokeObjectURL(origUrl);
+    };
+  }, [origUrl]);
+
   const onFile = async (f: File) => {
     setFile(f);
     // Sample top-left pixel as default background color
     const { img, url } = await loadImageElement(f);
+    setOrigUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return url;
+    });
     const c = document.createElement('canvas');
     c.width = 1;
     c.height = 1;
@@ -1013,7 +1099,6 @@ function BackgroundRemoverTool() {
       const px = ctx.getImageData(0, 0, 1, 1).data;
       setTargetRgb([px[0], px[1], px[2]]);
     }
-    URL.revokeObjectURL(url);
   };
 
   useEffect(() => {
@@ -1078,9 +1163,23 @@ function BackgroundRemoverTool() {
             </label>
           </div>
 
-          <div className="relative rounded-xl border border-[#E2E8F0] dark:border-slate-800 checkerboard p-6 flex items-center justify-center min-h-[280px]">
-            {busy && <Loader2 className="absolute top-3 right-3 w-5 h-5 animate-spin text-blue-600" />}
-            {previewUrl && <img src={previewUrl} alt="Cutout preview" className="max-h-[340px] object-contain" />}
+          <div className="relative">
+            {busy && <Loader2 className="absolute top-12 right-3 z-20 w-5 h-5 animate-spin text-blue-600" />}
+            {origUrl && previewUrl ? (
+              <BeforeAfterSlider
+                beforeSrc={origUrl}
+                afterSrc={previewUrl}
+                beforeLabel="Original"
+                afterLabel="Transparent"
+                beforeMeta={formatBytes(file.size)}
+                afterMeta={outputBlob ? formatBytes(outputBlob.size) : undefined}
+                checkerboard
+              />
+            ) : (
+              <div className="relative rounded-xl border border-[#E2E8F0] dark:border-slate-800 checkerboard p-6 flex items-center justify-center min-h-[280px]">
+                {previewUrl && <img src={previewUrl} alt="Cutout preview" className="max-h-[340px] object-contain" />}
+              </div>
+            )}
           </div>
 
           <div className="flex gap-3">
@@ -1096,7 +1195,7 @@ function BackgroundRemoverTool() {
             >
               <Download className="w-4 h-4" /> Download Transparent PNG
             </button>
-            <button type="button" onClick={() => { setFile(null); setPreviewUrl(''); setOutputBlob(null); }} className="text-sm text-slate-500 hover:text-rose-600 px-2">Change</button>
+            <button type="button" onClick={() => { setFile(null); setOrigUrl(''); setPreviewUrl(''); setOutputBlob(null); }} className="text-sm text-slate-500 hover:text-rose-600 px-2">Change</button>
           </div>
         </>
       )}
