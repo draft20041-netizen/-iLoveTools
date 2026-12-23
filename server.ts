@@ -20,10 +20,20 @@ import {
   buildDefaultSitemapEntries,
   buildLlmsFullTxt,
   buildLlmsTxt,
+  buildSitemapIndexXml,
+  buildSitemapXml,
   formatSitemapPriority,
   getEffectiveToolsList,
   resolveRouteSeo,
 } from './src/data/seoRegistry.ts';
+import {
+  OG_LOCALE_MAP,
+  buildHreflangLinks,
+  isLocalizablePath,
+  stripLangPrefix,
+  withLangPrefix,
+  type LocaleCode,
+} from './src/utils/localePath.ts';
 import {
   appendErrorLog,
   applySafeQaFix,
@@ -57,6 +67,10 @@ const STORE_PATH = path.resolve(DATA_DIR, 'store.json');
 
 const STORE_BACKUP_PATH = path.resolve(DATA_DIR, 'store.backup.json');
 const QA_PATH = path.resolve(DATA_DIR, 'qa-state.json');
+const TEMP_UPLOADS_DIR = path.resolve(DATA_DIR, 'uploads');
+const RETENTION_MS = 24 * 60 * 60 * 1000;
+const CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
+const TMP_FILE_MAX_AGE_MS = 60 * 60 * 1000;
 
 interface SiteConfig {
   brandName: string;
@@ -125,6 +139,10 @@ interface SeoConfig {
   robotsTxt: string;
   sitemapToolPaths: string[];
   sitemapEntries?: Record<string, SitemapEntryMeta>;
+  sitemapAutoRegenerate?: boolean;
+  sitemapScheduleHours?: number;
+  sitemapLastGeneratedAt?: string;
+  sitemapLastTrigger?: 'startup' | 'scheduled' | 'manual' | 'auto-change';
 }
 
 type AdUnitType = 'adsense' | 'html' | 'image';
@@ -237,6 +255,16 @@ interface DailyAdStat {
   sessions: number;
 }
 
+interface TempFileRecord {
+  id: string;
+  fileName: string;
+  storedName: string;
+  mimeType: string;
+  size: number;
+  createdAt: string;
+  expiresAt: string;
+}
+
 interface StoreData {
   siteConfig: SiteConfig;
   seoConfig: SeoConfig;
@@ -244,6 +272,7 @@ interface StoreData {
   moreAppsConfig: MoreAppsConfig;
   toolOverrides: Record<string, ToolOverride>;
   shortLinks: ShortLink[];
+  tempFiles: TempFileRecord[];
   pages: ContentPagesMap;
   stats: {
     totalVisits: number;
@@ -275,8 +304,68 @@ const DEFAULT_ROBOTS = `User-agent: *
 Allow: /
 Disallow: /admin
 Disallow: /api/
+Disallow: /expired
+Disallow: /files/
 
-Sitemap: https://ilovetools.thardstudio.com/sitemap.xml`;
+# Explicit allow directives for AI search and assistant crawlers
+User-agent: GPTBot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /expired
+Disallow: /files/
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /expired
+Disallow: /files/
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /expired
+Disallow: /files/
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /expired
+Disallow: /files/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /expired
+Disallow: /files/
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /expired
+Disallow: /files/
+
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /expired
+Disallow: /files/
+
+User-agent: CCBot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /expired
+Disallow: /files/
+
+Sitemap: https://ilovetools.thardstudio.com/sitemap.xml
+Sitemap: https://ilovetools.thardstudio.com/sitemap-index.xml`;
 
 const DEFAULT_TOOL_PATHS = [
   '/pdf/merge-pdf',
@@ -576,6 +665,7 @@ function createDefaultPages(): ContentPagesMap {
 <p>We do not share your local browser-processed files or pasted text with advertisers.</p>
 
 <h2>7. Data Retention &amp; Security</h2>
+<p><strong>Automatic 24-Hour Deletion:</strong> Any temporary server-side user data—including uploaded files, converted or generated files, temporary records, recent tool activity logs, and runtime error logs—is automatically deleted <strong>24 hours after creation</strong> by an hourly cleanup job. When someone opens a deleted or expired item, we display &ldquo;This file has expired.&rdquo; Core browser-based tools process files locally in memory without uploading them to our servers, while short URLs, aggregate anonymized analytics, site settings, and content pages are kept so the site and shared links continue working.</p>
 <p>We apply reasonable technical and organizational safeguards including HTTPS encryption in transit, strict server-side input validation, rate limiting against abuse, and SSRF protection on network utilities. Because no method of internet transmission or electronic storage is 100% infallible, we encourage users to avoid submitting highly sensitive credentials to any online URL utility.</p>
 
 <h2>8. Children's Privacy</h2>
@@ -828,6 +918,7 @@ function createDefaultStore(): StoreData {
     moreAppsConfig: structuredClone(DEFAULT_MORE_APPS_CONFIG),
     toolOverrides: {},
     shortLinks: [],
+    tempFiles: [],
     pages: createDefaultPages(),
     stats: {
       totalVisits: 0,
@@ -933,6 +1024,7 @@ function loadStore(): StoreData {
       ),
       toolOverrides: parsed.toolOverrides || {},
       shortLinks: Array.isArray(parsed.shortLinks) ? parsed.shortLinks : [],
+      tempFiles: Array.isArray(parsed.tempFiles) ? parsed.tempFiles : [],
       pages: {
         about: sanitizeContentPage(parsed.pages?.about, defaults.pages.about),
         privacy: sanitizeContentPage(parsed.pages?.privacy, defaults.pages.privacy),
@@ -1529,19 +1621,31 @@ async function startServer(): Promise<void> {
 
   // Dynamic robots.txt
   app.get('/robots.txt', (_req: Request, res: Response) => {
-    res.type('text/plain').send(store.seoConfig.robotsTxt || DEFAULT_ROBOTS);
+    const base = getCanonicalBaseUrl();
+    let body = (store.seoConfig.robotsTxt || DEFAULT_ROBOTS).trimEnd();
+    if (!body.includes('/sitemap.xml')) {
+      body += `\n\nSitemap: ${base}/sitemap.xml`;
+    }
+    if (!body.includes('/sitemap-index.xml')) {
+      body += `\nSitemap: ${base}/sitemap-index.xml`;
+    }
+    res.set('Cache-Control', 'public, max-age=3600');
+    res.type('text/plain; charset=utf-8').send(body);
   });
 
   // AI search & assistant discovery endpoints (public, auth-free)
-  app.get('/llms.txt', (_req: Request, res: Response) => {
+  app.get(['/llms.txt', '/.well-known/llms.txt'], (_req: Request, res: Response) => {
+    res.set('Cache-Control', 'public, max-age=3600');
     res.type('text/plain; charset=utf-8').send(buildLlmsTxt(store.siteConfig, store.seoConfig, store.toolOverrides));
   });
 
   app.get('/llms-full.txt', (_req: Request, res: Response) => {
+    res.set('Cache-Control', 'public, max-age=3600');
     res.type('text/plain; charset=utf-8').send(buildLlmsFullTxt(store.siteConfig, store.seoConfig, store.toolOverrides));
   });
 
   app.get('/ai-index.json', (_req: Request, res: Response) => {
+    res.set('Cache-Control', 'public, max-age=3600');
     res.json(buildAiIndexJson(store.siteConfig, store.seoConfig, store.toolOverrides));
   });
 
@@ -1559,50 +1663,157 @@ async function startServer(): Promise<void> {
     next();
   });
 
-  // Dynamic XML sitemap (public pages + landing pages + guides + live tools with per-URL lastmod & priority)
-  app.get('/sitemap.xml', (_req: Request, res: Response) => {
-    const base = (store.seoConfig.canonicalBaseUrl || store.siteConfig.siteUrl || 'https://ilovetools.thardstudio.com').replace(
-      /\/+$/,
-      ''
-    );
-    const resolvedEntriesMap = buildDefaultSitemapEntries(
+  // Automated XML sitemap generator (full sitemap + sitemapindex + split pages/tools/guides snapshots)
+  const SITEMAPS_DIR = path.join(DATA_DIR, 'sitemaps');
+  const ALLOWED_SITEMAP_FILES = new Set([
+    'sitemap.xml',
+    'sitemap-index.xml',
+    'sitemap-pages.xml',
+    'sitemap-tools.xml',
+    'sitemap-guides.xml',
+  ]);
+  type SitemapTrigger = 'startup' | 'scheduled' | 'manual' | 'auto-change';
+
+  interface SitemapGenResult {
+    generatedAt: string;
+    trigger: SitemapTrigger;
+    totalIncluded: number;
+    pagesCount: number;
+    toolsCount: number;
+    guidesCount: number;
+    files: Array<{ name: string; path: string; bytes: number; urls: number }>;
+  }
+
+  let sitemapXmlCache: Record<string, string> = {};
+
+  function getCanonicalBaseUrl(): string {
+    return (
+      store.seoConfig.canonicalBaseUrl ||
+      store.siteConfig.siteUrl ||
+      'https://ilovetools.thardstudio.com'
+    ).replace(/\/+$/, '');
+  }
+
+  function sanitizeScheduleHours(raw: unknown): number {
+    const n = Number(raw);
+    if (n === 1 || n === 6 || n === 12 || n === 24) return n;
+    return 6;
+  }
+
+  function generateAllSitemaps(trigger: SitemapTrigger, options: { persistStore?: boolean } = {}): SitemapGenResult {
+    const base = getCanonicalBaseUrl();
+    const today = todayKey();
+    const entriesMap = buildDefaultSitemapEntries(
       store.toolOverrides,
       store.seoConfig.sitemapEntries,
-      todayKey()
+      today
     );
-    const allEntries = Object.values(resolvedEntriesMap).filter((entry) => entry.included !== false);
+    const allIncluded = Object.values(entriesMap).filter((entry) => entry.included !== false);
+    const pageEntries = allIncluded.filter((e) => e.type === 'landing' || e.type === 'page');
+    const toolEntries = allIncluded.filter((e) => e.type === 'tool');
+    const guideEntries = allIncluded.filter((e) => e.type === 'guide');
 
-    const ogImg = sanitizeOptionalUrl(store.seoConfig.ogImageUrl);
-    const resolvedOgImg = ogImg
-      ? ogImg.startsWith('/')
-        ? `${base}${ogImg}`
-        : ogImg
-      : '';
+    const newestDate = (items: SitemapEntryMeta[]): string => {
+      let best = '';
+      for (const item of items) {
+        if (item.lastmod && item.lastmod > best) best = item.lastmod;
+      }
+      return best || today;
+    };
 
-    const urls = allEntries
-      .map((entry) => {
-        const formattedPriority = formatSitemapPriority(entry.priority);
-        const imageTag =
-          resolvedOgImg && (entry.path === '/' || entry.priority >= 0.9)
-            ? `\n    <image:image>\n      <image:loc>${escapeXml(resolvedOgImg)}</image:loc>\n      <image:title>${escapeXml(entry.label || store.siteConfig.brandName)}</image:title>\n    </image:image>`
-            : '';
-        return `  <url>
-    <loc>${escapeXml(`${base}${entry.path}`)}</loc>
-    <lastmod>${escapeXml(entry.lastmod)}</lastmod>
-    <changefreq>${escapeXml(entry.changefreq)}</changefreq>
-    <priority>${formattedPriority}</priority>${imageTag}
-  </url>`;
-      })
-      .join('\n');
+    const xmlOpts = {
+      ogImageUrl: sanitizeOptionalUrl(store.seoConfig.ogImageUrl) || '/og-image.jpg',
+      brandName: store.siteConfig.brandName || 'iLoveTools',
+    };
 
-    const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
-${urls}
-</urlset>`;
-    res.type('application/xml').send(xml);
-  });
+    const fullXml = buildSitemapXml(allIncluded, base, xmlOpts);
+    const pagesXml = buildSitemapXml(pageEntries, base, xmlOpts);
+    const toolsXml = buildSitemapXml(toolEntries, base, xmlOpts);
+    const guidesXml = buildSitemapXml(guideEntries, base, xmlOpts);
+    const indexXml = buildSitemapIndexXml(base, [
+      { path: '/sitemap-pages.xml', lastmod: newestDate(pageEntries) },
+      { path: '/sitemap-tools.xml', lastmod: newestDate(toolEntries) },
+      { path: '/sitemap-guides.xml', lastmod: newestDate(guideEntries) },
+    ]);
 
-  // Short URL redirect route
+    const bundle: Record<string, { xml: string; urls: number }> = {
+      'sitemap.xml': { xml: fullXml, urls: allIncluded.length },
+      'sitemap-index.xml': { xml: indexXml, urls: 3 },
+      'sitemap-pages.xml': { xml: pagesXml, urls: pageEntries.length },
+      'sitemap-tools.xml': { xml: toolsXml, urls: toolEntries.length },
+      'sitemap-guides.xml': { xml: guidesXml, urls: guideEntries.length },
+    };
+
+    try {
+      fs.mkdirSync(SITEMAPS_DIR, { recursive: true });
+      for (const [filename, item] of Object.entries(bundle)) {
+        const target = path.resolve(SITEMAPS_DIR, filename);
+        if (target.startsWith(`${SITEMAPS_DIR}${path.sep}`)) {
+          fs.writeFileSync(target, item.xml, 'utf-8');
+        }
+      }
+    } catch {
+      // Keep in-memory XML cache serving even if disk is read-only
+    }
+
+    sitemapXmlCache = Object.fromEntries(Object.entries(bundle).map(([k, v]) => [k, v.xml]));
+
+    const generatedAt = new Date().toISOString();
+    store.seoConfig.sitemapEntries = entriesMap;
+    store.seoConfig.sitemapToolPaths = toolEntries.map((e) => e.path);
+    store.seoConfig.sitemapAutoRegenerate = store.seoConfig.sitemapAutoRegenerate !== false;
+    store.seoConfig.sitemapScheduleHours = sanitizeScheduleHours(store.seoConfig.sitemapScheduleHours);
+    store.seoConfig.sitemapLastGeneratedAt = generatedAt;
+    store.seoConfig.sitemapLastTrigger = trigger;
+
+    if (options.persistStore !== false) {
+      saveStore(store);
+    }
+
+    return {
+      generatedAt,
+      trigger,
+      totalIncluded: allIncluded.length,
+      pagesCount: pageEntries.length,
+      toolsCount: toolEntries.length,
+      guidesCount: guideEntries.length,
+      files: Object.entries(bundle).map(([name, item]) => ({
+        name,
+        path: `/${name}`,
+        bytes: Buffer.byteLength(item.xml, 'utf-8'),
+        urls: item.urls,
+      })),
+    };
+  }
+
+  function getSitemapXmlContent(filename: string): string {
+    if (!sitemapXmlCache[filename]) {
+      const diskPath = path.resolve(SITEMAPS_DIR, filename);
+      if (diskPath.startsWith(`${SITEMAPS_DIR}${path.sep}`) && fs.existsSync(diskPath)) {
+        try {
+          sitemapXmlCache[filename] = fs.readFileSync(diskPath, 'utf-8');
+        } catch {
+          generateAllSitemaps('startup', { persistStore: false });
+        }
+      } else {
+        generateAllSitemaps('startup', { persistStore: false });
+      }
+    }
+    return sitemapXmlCache[filename] || '';
+  }
+
+  for (const filename of ALLOWED_SITEMAP_FILES) {
+    app.get(`/${filename}`, (_req: Request, res: Response) => {
+      const xml = getSitemapXmlContent(filename);
+      res.set('Cache-Control', 'public, max-age=3600');
+      if (store.seoConfig.sitemapLastGeneratedAt) {
+        res.set('X-Sitemap-Generated-At', store.seoConfig.sitemapLastGeneratedAt);
+      }
+      res.type('application/xml; charset=utf-8').send(xml);
+    });
+  }
+
+  // Short URL redirect route (short URLs are kept permanently and never auto-deleted)
   app.get('/s/:code', (req: Request, res: Response) => {
     const code = String(req.params.code || '').trim().toLowerCase();
     const found = store.shortLinks.find((item) => item.code === code && !item.disabled);
@@ -1614,6 +1825,82 @@ ${urls}
     found.lastClickedAt = new Date().toISOString();
     saveStore(store);
     res.redirect(302, found.targetUrl);
+  });
+
+  // Temporary file metadata & download endpoints (deleted after 24 hours)
+  const safeTempFilePath = (storedName: string): string | null => {
+    const base = path.basename(storedName || '');
+    if (!base || base === '.' || base === '..') return null;
+    const resolved = path.resolve(TEMP_UPLOADS_DIR, base);
+    if (!resolved.startsWith(`${TEMP_UPLOADS_DIR}${path.sep}`)) return null;
+    return resolved;
+  };
+
+  const removeTempFileFromDisk = (storedName: string): boolean => {
+    const filePath = safeTempFilePath(storedName);
+    if (!filePath) return false;
+    try {
+      if (fs.existsSync(filePath)) {
+        fs.unlinkSync(filePath);
+        return true;
+      }
+    } catch {
+      // ignore missing/locked files
+    }
+    return false;
+  };
+
+  const isExpiredTimestamp = (iso: string | undefined, cutoffMs: number): boolean => {
+    const parsed = typeof iso === 'string' ? Date.parse(iso) : NaN;
+    return !Number.isFinite(parsed) || parsed <= cutoffMs;
+  };
+
+  const findActiveTempFile = (rawId: string): TempFileRecord | null => {
+    const id = rawId.trim();
+    if (!/^[a-zA-Z0-9_-]{1,80}$/.test(id)) return null;
+    const idx = store.tempFiles.findIndex((item) => item.id === id);
+    if (idx === -1) return null;
+    const entry = store.tempFiles[idx];
+    const cutoff = Date.now() - RETENTION_MS;
+    const diskPath = safeTempFilePath(entry.storedName);
+    if (isExpiredTimestamp(entry.createdAt, cutoff) || !diskPath || !fs.existsSync(diskPath)) {
+      removeTempFileFromDisk(entry.storedName);
+      store.tempFiles.splice(idx, 1);
+      saveStore(store);
+      return null;
+    }
+    return entry;
+  };
+
+  app.get('/api/files/:id/meta', (req: Request, res: Response) => {
+    const entry = findActiveTempFile(String(req.params.id || ''));
+    if (!entry) {
+      res.status(410).json({ error: 'This file has expired', expired: true });
+      return;
+    }
+    res.json({
+      id: entry.id,
+      fileName: entry.fileName,
+      mimeType: entry.mimeType,
+      size: entry.size,
+      createdAt: entry.createdAt,
+      expiresAt: entry.expiresAt,
+    });
+  });
+
+  app.get('/api/files/:id', (req: Request, res: Response) => {
+    const entry = findActiveTempFile(String(req.params.id || ''));
+    if (!entry) {
+      res.status(410).json({ error: 'This file has expired', expired: true });
+      return;
+    }
+    const diskPath = safeTempFilePath(entry.storedName);
+    if (!diskPath || !fs.existsSync(diskPath)) {
+      res.status(410).json({ error: 'This file has expired', expired: true });
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.download(diskPath, path.basename(entry.fileName || entry.storedName));
   });
 
   // Public site configuration (never returns secrets or heavy admin sitemap tables)
@@ -2312,35 +2599,100 @@ ${urls}
       robotsTxt: typeof body.robotsTxt === 'string' ? body.robotsTxt.slice(0, 4000) : cur.robotsTxt,
       sitemapToolPaths: derivedToolPaths,
       sitemapEntries: sanitizedEntries,
+      sitemapAutoRegenerate:
+        typeof body.sitemapAutoRegenerate === 'boolean'
+          ? body.sitemapAutoRegenerate
+          : cur.sitemapAutoRegenerate !== false,
+      sitemapScheduleHours:
+        body.sitemapScheduleHours !== undefined
+          ? sanitizeScheduleHours(body.sitemapScheduleHours)
+          : sanitizeScheduleHours(cur.sitemapScheduleHours),
+      sitemapLastGeneratedAt: cur.sitemapLastGeneratedAt,
+      sitemapLastTrigger: cur.sitemapLastTrigger,
     };
-    saveStore(store);
+    generateAllSitemaps('auto-change', { persistStore: true });
     res.json({ ok: true, seoConfig: store.seoConfig });
   });
 
-  // Sync sitemap entries (lastmod & priority) with all active tools, landing pages, guides, and static pages
+  // Admin sitemap generator status + raw XML preview
+  app.get('/api/admin/seo/sitemap-status', requireAdmin, (req: Request, res: Response) => {
+    const scheduleHours = sanitizeScheduleHours(store.seoConfig.sitemapScheduleHours);
+    const autoRegenerate = store.seoConfig.sitemapAutoRegenerate !== false;
+    const lastGeneratedAt = store.seoConfig.sitemapLastGeneratedAt || '';
+    const lastMs = lastGeneratedAt ? Date.parse(lastGeneratedAt) : NaN;
+    const nextScheduledAt =
+      autoRegenerate && Number.isFinite(lastMs)
+        ? new Date(lastMs + scheduleHours * 3600_000).toISOString()
+        : null;
+
+    const files = Array.from(ALLOWED_SITEMAP_FILES).map((name) => {
+      const xml = getSitemapXmlContent(name);
+      const urlMatches =
+        name === 'sitemap-index.xml'
+          ? (xml.match(/<sitemap>/g) || []).length
+          : (xml.match(/<url>/g) || []).length;
+      return {
+        name,
+        path: `/${name}`,
+        bytes: Buffer.byteLength(xml, 'utf-8'),
+        urls: urlMatches,
+      };
+    });
+
+    const previewFile = typeof req.query.preview === 'string' ? req.query.preview.trim() : '';
+    const previewXml = ALLOWED_SITEMAP_FILES.has(previewFile)
+      ? getSitemapXmlContent(previewFile)
+      : undefined;
+
+    res.json({
+      ok: true,
+      autoRegenerate,
+      scheduleHours,
+      lastGeneratedAt,
+      lastTrigger: store.seoConfig.sitemapLastTrigger || 'startup',
+      nextScheduledAt,
+      files,
+      ...(previewXml !== undefined ? { previewFile, previewXml } : {}),
+    });
+  });
+
+  // Sync & regenerate all XML sitemap files (lastmod, priority, split sitemaps & sitemap-index.xml)
   app.post('/api/admin/seo/sync-sitemap', requireAdmin, (req: Request, res: Response) => {
-    const body = (req.body || {}) as { touchLastmod?: boolean; resetDefaults?: boolean };
+    const body = (req.body || {}) as {
+      touchLastmod?: boolean;
+      resetDefaults?: boolean;
+      autoRegenerate?: boolean;
+      scheduleHours?: number;
+    };
     const touchLastmod = Boolean(body.touchLastmod);
     const resetDefaults = Boolean(body.resetDefaults);
+    if (typeof body.autoRegenerate === 'boolean') {
+      store.seoConfig.sitemapAutoRegenerate = body.autoRegenerate;
+    }
+    if (body.scheduleHours !== undefined) {
+      store.seoConfig.sitemapScheduleHours = sanitizeScheduleHours(body.scheduleHours);
+    }
     const entries = buildDefaultSitemapEntries(
       store.toolOverrides,
       store.seoConfig.sitemapEntries,
       todayKey(),
       { touchLastmod, resetDefaults }
     );
-    const liveToolPaths = Object.values(entries)
-      .filter((entry) => entry.type === 'tool' && entry.included)
-      .map((entry) => entry.path);
-    const totalIncluded = Object.values(entries).filter((entry) => entry.included).length;
     store.seoConfig.sitemapEntries = entries;
-    store.seoConfig.sitemapToolPaths = liveToolPaths;
-    saveStore(store);
+    const result = generateAllSitemaps('manual', { persistStore: true });
     res.json({
       ok: true,
-      count: totalIncluded,
-      toolCount: liveToolPaths.length,
-      sitemapToolPaths: liveToolPaths,
-      sitemapEntries: entries,
+      count: result.totalIncluded,
+      toolCount: result.toolsCount,
+      pagesCount: result.pagesCount,
+      guidesCount: result.guidesCount,
+      generatedAt: result.generatedAt,
+      trigger: result.trigger,
+      files: result.files,
+      autoRegenerate: store.seoConfig.sitemapAutoRegenerate !== false,
+      scheduleHours: sanitizeScheduleHours(store.seoConfig.sitemapScheduleHours),
+      sitemapToolPaths: store.seoConfig.sitemapToolPaths,
+      sitemapEntries: store.seoConfig.sitemapEntries,
     });
   });
 
@@ -2918,7 +3270,7 @@ ${urls}
     store.seoConfig.sitemapToolPaths = Object.values(syncedEntries)
       .filter((entry) => entry.type === 'tool' && entry.included)
       .map((entry) => entry.path);
-    saveStore(store);
+    generateAllSitemaps('auto-change', { persistStore: true });
     res.json({ ok: true, toolOverrides: store.toolOverrides, seoConfig: store.seoConfig });
   });
 
@@ -3030,17 +3382,22 @@ ${urls}
     res.status(404).json({ error: 'API endpoint not found.' });
   });
 
-  // Helper to inject per-route SEO tags, canonicals, JSON-LD & semantic <noscript> HTML
-  function injectRouteSeoHtml(templateHtml: string, reqPath: string): { html: string; status: number } {
+  // Helper to inject per-route SEO tags, localized canonicals, hreflang, JSON-LD & semantic <noscript> HTML without duplicating static tags
+  function injectRouteSeoHtml(templateHtml: string, reqPath: string): { html: string; status: number; noIndex: boolean } {
+    const parsedRoute = stripLangPrefix(reqPath);
+    const activeLang: LocaleCode = parsedRoute.lang || 'en';
     const resolved = resolveRouteSeo(
-      reqPath,
+      parsedRoute.basePath,
       store.siteConfig,
       store.seoConfig,
       store.toolOverrides,
       store.pages
     );
     const base = (store.seoConfig.canonicalBaseUrl || store.siteConfig.siteUrl || 'https://ilovetools.thardstudio.com').replace(/\/+$/, '');
-    const canonicalUrl = `${base}${resolved.canonicalPath === '/' ? '/' : resolved.canonicalPath}`;
+    const localizedCanonicalPath = withLangPrefix(resolved.canonicalPath, activeLang);
+    const canonicalUrl = `${base}${localizedCanonicalPath === '/' ? '/' : localizedCanonicalPath}`;
+    const rawOgImg = sanitizeOptionalUrl(store.seoConfig.ogImageUrl) || '/og-image.jpg';
+    const ogImageUrl = rawOgImg.startsWith('/') ? `${base}${rawOgImg}` : rawOgImg;
     const esc = (s: string) =>
       s
         .replace(/&/g, '&amp;')
@@ -3048,14 +3405,64 @@ ${urls}
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
 
+    const robotsContent = resolved.noIndex
+      ? 'noindex, nofollow'
+      : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
+
+    let html = templateHtml.replace(
+      /<html[^>]*>/i,
+      `<html lang="${activeLang}"${activeLang === 'ar' ? ' dir="rtl"' : ''}>`
+    );
+    html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${esc(resolved.title)}</title>`);
+
+    // Strip static/duplicate tags that we emit authoritatively below so crawlers and scrapers see exactly one copy
+    const stripTagPatterns: RegExp[] = [
+      /<meta\s+[^>]*name="description"[^>]*\/?>\s*/gi,
+      /<meta\s+[^>]*name="robots"[^>]*\/?>\s*/gi,
+      /<link\s+[^>]*rel="canonical"[^>]*\/?>\s*/gi,
+      /<link\s+[^>]*rel="alternate"[^>]*hreflang="[^"]*"[^>]*\/?>\s*/gi,
+      /<meta\s+[^>]*property="og:type"[^>]*\/?>\s*/gi,
+      /<meta\s+[^>]*property="og:locale"[^>]*\/?>\s*/gi,
+      /<meta\s+[^>]*property="og:title"[^>]*\/?>\s*/gi,
+      /<meta\s+[^>]*property="og:description"[^>]*\/?>\s*/gi,
+      /<meta\s+[^>]*property="og:url"[^>]*\/?>\s*/gi,
+      /<meta\s+[^>]*property="og:image(?::width|:height|:alt)?"[^>]*\/?>\s*/gi,
+      /<meta\s+[^>]*name="twitter:card"[^>]*\/?>\s*/gi,
+      /<meta\s+[^>]*name="twitter:title"[^>]*\/?>\s*/gi,
+      /<meta\s+[^>]*name="twitter:description"[^>]*\/?>\s*/gi,
+      /<meta\s+[^>]*name="twitter:image(?::alt)?"[^>]*\/?>\s*/gi,
+      /<script\s+[^>]*id="ilovetools-(?:static|ssr|dynamic)-ldjson"[^>]*>[\s\S]*?<\/script>\s*/gi,
+    ];
+    for (const pattern of stripTagPatterns) {
+      html = html.replace(pattern, '');
+    }
+
+    const hreflangTags =
+      !resolved.noIndex && isLocalizablePath(resolved.canonicalPath)
+        ? buildHreflangLinks(base, resolved.canonicalPath).map(
+            (alt) => `<link rel="alternate" hreflang="${esc(alt.hreflang)}" href="${esc(alt.href)}" />`
+          )
+        : [];
+
     const extraHeadTags: string[] = [
-      `<meta name="robots" content="${resolved.noIndex ? 'noindex, nofollow' : 'index, follow'}" />`,
+      `<meta name="description" content="${esc(resolved.description)}" />`,
+      `<meta name="robots" content="${robotsContent}" />`,
       `<link rel="canonical" href="${esc(canonicalUrl)}" />`,
+      ...hreflangTags,
+      `<meta property="og:type" content="${esc(resolved.ogType || 'website')}" />`,
+      `<meta property="og:locale" content="${esc(OG_LOCALE_MAP[activeLang])}" />`,
       `<meta property="og:title" content="${esc(resolved.title)}" />`,
       `<meta property="og:description" content="${esc(resolved.description)}" />`,
       `<meta property="og:url" content="${esc(canonicalUrl)}" />`,
+      `<meta property="og:image" content="${esc(ogImageUrl)}" />`,
+      `<meta property="og:image:width" content="1376" />`,
+      `<meta property="og:image:height" content="768" />`,
+      `<meta property="og:image:alt" content="${esc(resolved.h1 || resolved.title)}" />`,
+      `<meta name="twitter:card" content="summary_large_image" />`,
       `<meta name="twitter:title" content="${esc(resolved.title)}" />`,
       `<meta name="twitter:description" content="${esc(resolved.description)}" />`,
+      `<meta name="twitter:image" content="${esc(ogImageUrl)}" />`,
+      `<meta name="twitter:image:alt" content="${esc(resolved.h1 || resolved.title)}" />`,
     ];
     if (store.seoConfig.googleVerification) {
       extraHeadTags.push(`<meta name="google-site-verification" content="${esc(store.seoConfig.googleVerification)}" />`);
@@ -3075,22 +3482,55 @@ ${urls}
       extraHeadTags.push(`<script id="ilovetools-ssr-ldjson" type="application/ld+json">${safeJsonLd}</script>`);
     }
 
-    let html = templateHtml.replace(/<title>[\s\S]*?<\/title>/i, `<title>${esc(resolved.title)}</title>`);
-    html = html.replace(
-      /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
-      `<meta name="description" content="${esc(resolved.description)}" />`
-    );
-    html = html.replace('</head>', `${extraHeadTags.join('\n  ')}\n</head>`);
+    html = html.replace('</head>', `  ${extraHeadTags.join('\n  ')}\n  </head>`);
 
     if (!resolved.noIndex) {
-      const noscriptFallback = `<noscript><main style="max-width:920px;margin:2rem auto;padding:1rem;font-family:system-ui,sans-serif"><h1>${esc(
-        resolved.h1
-      )}</h1><p>${esc(
-        resolved.bodySummary
-      )}</p><nav><a href="/directory">Tools Directory</a> · <a href="/pdf-tools">PDF Tools</a> · <a href="/image-tools">Image Tools</a> · <a href="/guides">Guides</a></nav></main></noscript>`;
+      const sections: string[] = [
+        `<h1>${esc(resolved.h1)}</h1>`,
+        `<p>${esc(resolved.bodySummary)}</p>`,
+      ];
+
+      if (resolved.crawlerFormats) {
+        const { inputFormats, outputFormats, processingMode } = resolved.crawlerFormats;
+        const metaParts: string[] = [];
+        if (inputFormats.length > 0) metaParts.push(`<strong>Inputs:</strong> ${esc(inputFormats.join(', '))}`);
+        if (outputFormats.length > 0) metaParts.push(`<strong>Outputs:</strong> ${esc(outputFormats.join(', '))}`);
+        if (processingMode) metaParts.push(`<strong>Processing:</strong> ${esc(processingMode)}`);
+        if (metaParts.length > 0) {
+          sections.push(`<p>${metaParts.join(' · ')}</p>`);
+        }
+      }
+
+      if (resolved.crawlerSteps && resolved.crawlerSteps.length > 0) {
+        const stepItems = resolved.crawlerSteps.map((step) => `<li>${esc(step)}</li>`).join('');
+        sections.push(`<section><h2>How to use</h2><ol>${stepItems}</ol></section>`);
+      }
+
+      if (resolved.crawlerFaqs && resolved.crawlerFaqs.length > 0) {
+        const faqItems = resolved.crawlerFaqs
+          .map((faq) => `<article><h3>${esc(faq.question)}</h3><p>${esc(faq.answer)}</p></article>`)
+          .join('');
+        sections.push(`<section><h2>Frequently Asked Questions</h2>${faqItems}</section>`);
+      }
+
+      if (resolved.crawlerLinks && resolved.crawlerLinks.length > 0) {
+        const linkItems = resolved.crawlerLinks
+          .map((lnk) => `<a href="${esc(lnk.href)}">${esc(lnk.label)}</a>`)
+          .join(' · ');
+        sections.push(`<nav aria-label="Related tools"><h2>Related Tools</h2><p>${linkItems}</p></nav>`);
+      }
+
+      sections.push(
+        `<p><small>Available in English, Español, हिन्दी, বাংলা (Bangla), Français, Português, العربية, and Deutsch. Server-side temporary uploads and generated files are automatically deleted after 24 hours; short URLs remain active.</small></p>`
+      );
+      sections.push(
+        `<nav aria-label="Site navigation"><a href="/directory">Tools Directory</a> · <a href="/pdf-tools">PDF Tools</a> · <a href="/image-tools">Image Tools</a> · <a href="/url-tools">URL &amp; QR Tools</a> · <a href="/text-tools">Text Tools</a> · <a href="/developer-tools">Developer Tools</a> · <a href="/guides">Guides</a> · <a href="/llms.txt">llms.txt</a></nav>`
+      );
+
+      const noscriptFallback = `<noscript><main style="max-width:920px;margin:2rem auto;padding:1rem;font-family:system-ui,sans-serif;line-height:1.6">${sections.join('')}</main></noscript>`;
       html = html.replace('<div id="root"></div>', `<div id="root"></div>\n    ${noscriptFallback}`);
     }
-    return { html, status: resolved.status };
+    return { html, status: resolved.status, noIndex: resolved.noIndex };
   }
 
   // Configured SEO 301/302 redirects middleware
@@ -3124,6 +3564,9 @@ ${urls}
         const rawTemplate = fs.readFileSync(templatePath, 'utf-8');
         const transformed = await vite.transformIndexHtml(req.originalUrl, rawTemplate);
         const injected = injectRouteSeoHtml(transformed, req.path);
+        if (injected.noIndex) {
+          res.set('X-Robots-Tag', 'noindex, nofollow');
+        }
         res.status(injected.status).type('text/html').send(injected.html);
       } catch (err) {
         next(err);
@@ -3158,6 +3601,9 @@ ${urls}
         const rawTemplate =
           cachedTemplate || fs.readFileSync(path.resolve(distDir, 'index.html'), 'utf-8');
         const injected = injectRouteSeoHtml(rawTemplate, req.path);
+        if (injected.noIndex) {
+          res.set('X-Robots-Tag', 'noindex, nofollow');
+        }
         res.status(injected.status).type('text/html').send(injected.html);
       } catch (err) {
         next(err);
@@ -3215,6 +3661,140 @@ ${urls}
   };
   setTimeout(runBackgroundCheck, 8000).unref();
   setInterval(runBackgroundCheck, 6 * 60 * 60 * 1000).unref();
+
+  // Hourly 24-hour server retention cleanup.
+  // Deletes ONLY temporary server files, temp file records, recentEvents (>24h), errorLogs (>24h),
+  // expired in-memory rate-limit buckets, and stale *.tmp files.
+  // Keeps shortLinks (/s/:code), adminAuth, site/SEO/ad/app configs, pages, and ALL aggregate/daily analytics permanently.
+  const runRetentionCleanup = () => {
+    try {
+      const now = Date.now();
+      const cutoff = now - RETENTION_MS;
+      let storeChanged = false;
+      let qaChanged = false;
+
+      // 1. Delete expired temporary file records & their stored files
+      const activeStoredNames = new Set<string>();
+      const keptTempFiles: TempFileRecord[] = [];
+      let deletedTempRecords = 0;
+      let deletedDiskFiles = 0;
+
+      for (const item of store.tempFiles) {
+        if (isExpiredTimestamp(item.createdAt, cutoff)) {
+          if (removeTempFileFromDisk(item.storedName)) {
+            deletedDiskFiles += 1;
+          }
+          deletedTempRecords += 1;
+          storeChanged = true;
+        } else {
+          keptTempFiles.push(item);
+          activeStoredNames.add(path.basename(item.storedName));
+        }
+      }
+      store.tempFiles = keptTempFiles;
+
+      // 2. Sweep expired or orphaned files in data/uploads/
+      if (fs.existsSync(TEMP_UPLOADS_DIR)) {
+        for (const entryName of fs.readdirSync(TEMP_UPLOADS_DIR)) {
+          const fullPath = safeTempFilePath(entryName);
+          if (!fullPath) continue;
+          try {
+            const st = fs.statSync(fullPath);
+            if (!st.isFile()) continue;
+            if (!activeStoredNames.has(entryName) || st.mtimeMs <= cutoff) {
+              fs.unlinkSync(fullPath);
+              deletedDiskFiles += 1;
+            }
+          } catch {
+            // ignore concurrent delete
+          }
+        }
+      }
+
+      // 3. Delete recent tool event history older than 24 hours (aggregate & daily stats stay intact)
+      const prevEventsCount = store.stats.recentEvents.length;
+      store.stats.recentEvents = store.stats.recentEvents.filter(
+        (ev) => !isExpiredTimestamp(ev.timestamp, cutoff)
+      );
+      const deletedEvents = prevEventsCount - store.stats.recentEvents.length;
+      if (deletedEvents > 0) {
+        storeChanged = true;
+      }
+
+      // 4. Delete runtime error logs older than 24 hours (monitorHistory, fixHistory, snapshots stay intact)
+      const prevLogsCount = qaFile.state.errorLogs.length;
+      qaFile.state.errorLogs = qaFile.state.errorLogs.filter(
+        (log) => !isExpiredTimestamp(log.timestamp, cutoff)
+      );
+      const deletedErrorLogs = prevLogsCount - qaFile.state.errorLogs.length;
+      if (deletedErrorLogs > 0) {
+        qaChanged = true;
+      }
+
+      // 5. Purge expired in-memory rate-limit buckets
+      for (const [key, bucket] of rateBuckets.entries()) {
+        if (now > bucket.resetAt) {
+          rateBuckets.delete(key);
+        }
+      }
+
+      // 6. Remove stale *.tmp files in data/ older than 1 hour
+      if (fs.existsSync(DATA_DIR)) {
+        for (const name of fs.readdirSync(DATA_DIR)) {
+          if (!name.endsWith('.tmp')) continue;
+          const tmpFile = path.resolve(DATA_DIR, name);
+          if (!tmpFile.startsWith(`${DATA_DIR}${path.sep}`)) continue;
+          try {
+            const st = fs.statSync(tmpFile);
+            if (st.isFile() && now - st.mtimeMs > TMP_FILE_MAX_AGE_MS) {
+              fs.unlinkSync(tmpFile);
+            }
+          } catch {
+            // ignore race condition
+          }
+        }
+      }
+
+      if (storeChanged) {
+        saveStore(store);
+        createStoreBackup(store);
+      }
+      if (qaChanged) {
+        saveQaFile(QA_PATH, qaFile);
+      }
+
+      if (deletedTempRecords > 0 || deletedDiskFiles > 0 || deletedEvents > 0 || deletedErrorLogs > 0) {
+        console.log(
+          `[retention-cleanup] removed tempRecords=${deletedTempRecords}, diskFiles=${deletedDiskFiles}, events=${deletedEvents}, errorLogs=${deletedErrorLogs}`
+        );
+      }
+    } catch {
+      // keep hourly cleanup job non-fatal
+    }
+  };
+  setTimeout(runRetentionCleanup, 3000).unref();
+  setInterval(runRetentionCleanup, CLEANUP_INTERVAL_MS).unref();
+
+  // Automated sitemap.xml generator on startup + recurring schedule check every 15 minutes
+  generateAllSitemaps('startup', { persistStore: true });
+  const runScheduledSitemapCheck = () => {
+    try {
+      if (store.seoConfig.sitemapAutoRegenerate === false) return;
+      const intervalMs = sanitizeScheduleHours(store.seoConfig.sitemapScheduleHours) * 3600_000;
+      const lastMs = store.seoConfig.sitemapLastGeneratedAt
+        ? Date.parse(store.seoConfig.sitemapLastGeneratedAt)
+        : 0;
+      if (!Number.isFinite(lastMs) || Date.now() - lastMs >= intervalMs) {
+        const res = generateAllSitemaps('scheduled', { persistStore: true });
+        console.log(
+          `[sitemap-generator] regenerated ${res.totalIncluded} URLs across ${res.files.length} XML files`
+        );
+      }
+    } catch {
+      // keep background scheduler non-fatal
+    }
+  };
+  setInterval(runScheduledSitemapCheck, 15 * 60_000).unref();
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`iLoveTools server running on http://localhost:${PORT}`);

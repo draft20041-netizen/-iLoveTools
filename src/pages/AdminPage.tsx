@@ -2270,6 +2270,12 @@ export function AdminPage() {
                     sitemapToolPaths: nextToolPaths,
                   })
                 }
+                onChangeSchedule={(patch) =>
+                  setSeoDraft({
+                    ...seoDraft,
+                    ...patch,
+                  })
+                }
                 onSaveSeo={async () => {
                   const res = await apiMutate('/api/admin/seo-config', 'PUT', seoDraft);
                   if (res) {
@@ -2290,11 +2296,27 @@ export function AdminPage() {
                       sitemapEntries:
                         (res.sitemapEntries as Record<string, SitemapEntryMeta>) ||
                         seoDraft.sitemapEntries,
+                      sitemapAutoRegenerate:
+                        typeof res.autoRegenerate === 'boolean'
+                          ? res.autoRegenerate
+                          : seoDraft.sitemapAutoRegenerate,
+                      sitemapScheduleHours:
+                        typeof res.scheduleHours === 'number'
+                          ? res.scheduleHours
+                          : seoDraft.sitemapScheduleHours,
+                      sitemapLastGeneratedAt:
+                        typeof res.generatedAt === 'string'
+                          ? res.generatedAt
+                          : seoDraft.sitemapLastGeneratedAt,
+                      sitemapLastTrigger:
+                        typeof res.trigger === 'string'
+                          ? (res.trigger as SeoConfig['sitemapLastTrigger'])
+                          : seoDraft.sitemapLastTrigger,
                     });
                     showToast(
                       opts?.resetDefaults
-                        ? `Reset & synced ${res.count || 0} sitemap entries`
-                        : `Synced ${res.count || 0} URLs (${res.toolCount || 0} active tools)`
+                        ? `Reset & generated ${res.count || 0} URLs across 5 XML sitemaps`
+                        : `Generated ${res.count || 0} URLs (${res.toolCount || 0} active tools) across 5 XML sitemaps`
                     );
                   }
                 }}

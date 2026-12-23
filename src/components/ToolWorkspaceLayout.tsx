@@ -14,10 +14,12 @@ import type { EffectiveTool } from '../context/AppContext';
 import { normalizeToolLayout } from '../data/defaultToolLayout';
 import { getToolFormats } from '../data/seoRegistry';
 import { CATEGORY_META } from '../data/tools';
+import { localizeCategoryMeta } from '../i18n/translations';
 import type { ToolMainBlockId, ToolSidebarBlockId } from '../types';
 import { getToolIcon } from '../utils/iconMap';
 import { AdUnit } from './AdUnit';
 import { SeoHead } from './SeoHead';
+import { ShareToolButton } from './ShareToolButton';
 import { ToolCard } from './ToolCard';
 
 interface ToolWorkspaceLayoutProps {
@@ -34,12 +36,15 @@ export function ToolWorkspaceLayout({ tool, children }: ToolWorkspaceLayoutProps
     favoriteToolIds,
     recentToolIds,
     toggleFavoriteTool,
+    language,
     t,
+    tx,
   } = useApp();
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   const layout = useMemo(() => normalizeToolLayout(siteConfig.toolLayout), [siteConfig.toolLayout]);
   const category = CATEGORY_META[tool.category];
+  const localizedCategory = localizeCategoryMeta(tool.category, language, category);
   const formatMeta = getToolFormats(tool);
   const isFav = favoriteToolIds.includes(tool.id);
   const ToolIcon = getToolIcon(tool.icon);
@@ -176,19 +181,26 @@ export function ToolWorkspaceLayout({ tool, children }: ToolWorkspaceLayoutProps
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => toggleFavoriteTool(tool.id)}
-              aria-pressed={isFav}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors shrink-0 ${
-                isFav
-                  ? 'border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300'
-                  : 'border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 text-[#475569] dark:text-slate-300 hover:bg-[#F8FAFC] dark:hover:bg-slate-800'
-              }`}
-            >
-              <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-current text-amber-500' : ''}`} />
-              {isFav ? t('tool.pinned') : t('tool.pin')}
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <ShareToolButton
+                toolName={tool.name}
+                toolPath={tool.path}
+                toolDescription={tool.shortDescription}
+              />
+              <button
+                type="button"
+                onClick={() => toggleFavoriteTool(tool.id)}
+                aria-pressed={isFav}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors shrink-0 cursor-pointer ${
+                  isFav
+                    ? 'border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300'
+                    : 'border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 text-[#475569] dark:text-slate-300 hover:bg-[#F8FAFC] dark:hover:bg-slate-800'
+                }`}
+              >
+                <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-current text-amber-500' : ''}`} />
+                {isFav ? t('tool.pinned') : t('tool.pin')}
+              </button>
+            </div>
           </header>
         );
 
@@ -424,8 +436,8 @@ export function ToolWorkspaceLayout({ tool, children }: ToolWorkspaceLayoutProps
 
       {layout.showBreadcrumbs && (
         <nav
-          aria-label="Breadcrumb"
-          className="mb-3 flex items-center gap-1.5 text-xs text-[#64748B] dark:text-slate-400"
+          aria-label={tx('Breadcrumb')}
+          className="mb-3 flex flex-wrap items-center gap-1.5 text-xs text-[#64748B] dark:text-slate-400"
         >
           <a
             href="/"
@@ -446,7 +458,7 @@ export function ToolWorkspaceLayout({ tool, children }: ToolWorkspaceLayoutProps
             }}
             className="hover:text-[#111827] dark:hover:text-white transition-colors"
           >
-            {category.name}
+            {localizedCategory.name}
           </a>
           <ChevronRight className="w-3.5 h-3.5 shrink-0" />
           <span className="font-medium text-[#111827] dark:text-slate-200 truncate">{tool.name}</span>

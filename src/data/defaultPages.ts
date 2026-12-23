@@ -126,6 +126,7 @@ export const DEFAULT_CONTENT_PAGES: ContentPagesMap = {
 <p>We do not share your local browser-processed files or pasted text with advertisers.</p>
 
 <h2>7. Data Retention &amp; Security</h2>
+<p><strong>Automatic 24-Hour Deletion:</strong> Any temporary server-side user data—including uploaded files, converted or generated files, temporary records, recent tool activity logs, and runtime error logs—is automatically deleted <strong>24 hours after creation</strong> by an hourly cleanup job. When someone opens a deleted or expired item, we display &ldquo;This file has expired.&rdquo; Core browser-based tools process files locally in memory without uploading them to our servers, while short URLs, aggregate anonymized analytics, site settings, and content pages are kept so the site and shared links continue working.</p>
 <p>We apply reasonable technical and organizational safeguards including HTTPS encryption in transit, strict server-side input validation, rate limiting against abuse, and SSRF protection on network utilities. Because no method of internet transmission or electronic storage is 100% infallible, we encourage users to avoid submitting highly sensitive credentials to any online URL utility.</p>
 
 <h2>8. Children's Privacy</h2>

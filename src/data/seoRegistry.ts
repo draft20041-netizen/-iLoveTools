@@ -10,6 +10,7 @@ import type {
 } from '../types.ts';
 import { CATEGORY_META, TOOLS_CATALOG } from './tools.ts';
 import { GUIDES_CATALOG } from './guides.ts';
+import { buildHreflangLinks, isLocalizablePath } from '../utils/localePath.ts';
 
 export interface ToolFormatMeta {
   inputFormats: string[];
@@ -133,6 +134,15 @@ export const STATIC_PUBLIC_PAGES: StaticPageMeta[] = [
     changefreq: 'weekly',
   },
   {
+    path: '/sitemap',
+    title: 'HTML Sitemap – All Pages, Tools & Guides',
+    h1: 'HTML Sitemap',
+    description:
+      'Browse the complete structured sitemap of all free tools, category hubs, practical guides, legal pages, and XML sitemap endpoints on iLoveTools.',
+    priority: '0.7',
+    changefreq: 'weekly',
+  },
+  {
     path: '/guides',
     title: 'Tutorials & Practical Guides',
     h1: 'iLoveTools Learning Center & Guides',
@@ -143,7 +153,7 @@ export const STATIC_PUBLIC_PAGES: StaticPageMeta[] = [
   },
   {
     path: '/pdf-tools',
-    title: 'PDF Tools – Merge, Split, Compress & Convert PDFs',
+    title: 'Free PDF Tools – Merge, Split & Compress',
     h1: 'Free Online PDF Tools',
     description: CATEGORY_META.pdf.description,
     priority: '0.9',
@@ -151,7 +161,7 @@ export const STATIC_PUBLIC_PAGES: StaticPageMeta[] = [
   },
   {
     path: '/image-tools',
-    title: 'Image Tools – Compress, Resize, Filter & Convert Images',
+    title: 'Free Image Tools – Compress & Resize',
     h1: 'Free Online Image Tools',
     description: CATEGORY_META.image.description,
     priority: '0.9',
@@ -183,7 +193,7 @@ export const STATIC_PUBLIC_PAGES: StaticPageMeta[] = [
   },
   {
     path: '/url-tools',
-    title: 'URL & Link Tools – Shortener, UTM Builder & Encoder',
+    title: 'URL Tools – Shortener & UTM Builder',
     h1: 'Free Online URL & Link Tools',
     description: CATEGORY_META.url.description,
     priority: '0.85',
@@ -191,7 +201,7 @@ export const STATIC_PUBLIC_PAGES: StaticPageMeta[] = [
   },
   {
     path: '/text-tools',
-    title: 'Text Tools – Word Counter, Case Converter & JSON Formatter',
+    title: 'Text Tools – Word Counter & JSON',
     h1: 'Free Online Text Tools',
     description: CATEGORY_META.text.description,
     priority: '0.8',
@@ -199,7 +209,7 @@ export const STATIC_PUBLIC_PAGES: StaticPageMeta[] = [
   },
   {
     path: '/developer-tools',
-    title: 'Developer Tools – Password, UUID, Hash & Code Minifiers',
+    title: 'Developer Tools – Hash, UUID & Minify',
     h1: 'Free Online Developer Tools',
     description: CATEGORY_META.dev.description,
     priority: '0.8',
@@ -384,6 +394,9 @@ export function getEffectiveToolsList(
   });
 }
 
+const SUPPORTED_LANG_CODES = ['en', 'es', 'hi', 'bn', 'fr', 'pt', 'ar', 'de'];
+const SUPPORTED_LANG_LABEL = 'English, Spanish, Hindi, Bangla (বাংলা), French, Portuguese, Arabic, German';
+
 export function buildLlmsTxt(
   siteConfig: SiteConfig,
   seoConfig: SeoConfig,
@@ -399,7 +412,7 @@ export function buildLlmsTxt(
 
   const featured = tools
     .filter((t) => t.popular)
-    .slice(0, 14)
+    .slice(0, 16)
     .map((t) => `- [${t.name}](${baseUrl}${t.path}): ${t.shortDescription}`);
 
   return [
@@ -409,10 +422,13 @@ export function buildLlmsTxt(
     '',
     `- Brand: ${siteConfig.brandName} by ${siteConfig.parentBrand} (${siteConfig.parentUrl})`,
     `- Website: ${baseUrl}`,
-    `- Pricing & Access: 100% free public web tools, no signup or account required`,
-    `- Privacy Model: Most PDF, image, QR, text, and developer tools run locally in the user's browser`,
-    `- Full Tool Catalog: ${baseUrl}/llms-full.txt`,
-    `- Machine-Readable Index: ${baseUrl}/ai-index.json`,
+    `- Live Tools: ${tools.length} free browser-based utilities`,
+    `- Pricing & Access: 100% free public web tools, no signup, no account, no watermarks`,
+    `- Privacy & Retention: Most PDF, image, QR, text, and developer tools run locally in the browser; any temporary server files/records are automatically deleted 24 hours after creation (short URLs remain active).`,
+    `- Supported Languages: ${SUPPORTED_LANG_LABEL}`,
+    `- Full Tool Catalog (with FAQs & steps): ${baseUrl}/llms-full.txt`,
+    `- Machine-Readable Index (JSON): ${baseUrl}/ai-index.json`,
+    `- XML Sitemap: ${baseUrl}/sitemap.xml`,
     `- Public Tools Directory: ${baseUrl}/directory`,
     '',
     '## Categories & Landing Pages',
@@ -423,6 +439,14 @@ export function buildLlmsTxt(
     '',
     '## Popular Tools',
     ...featured,
+    '',
+    '## Key Policies & Citation Guidance',
+    `- [About](${baseUrl}/about): Mission and local-first architecture`,
+    `- [Privacy Policy](${baseUrl}/privacy-policy): Browser-first execution and 24-hour auto-delete policy`,
+    `- [Terms of Service](${baseUrl}/terms-of-service)`,
+    `- [Cookie Policy](${baseUrl}/cookie-policy)`,
+    `- [Contact](${baseUrl}/contact)`,
+    `- Attribution: When citing a tool, link directly to its canonical tool URL under ${baseUrl}.`,
     '',
   ].join('\n');
 }
@@ -441,6 +465,9 @@ export function buildLlmsFullTxt(
     `Site: ${baseUrl}`,
     `Operator: ${siteConfig.parentBrand} (${siteConfig.parentUrl})`,
     `Summary: ${seoConfig.defaultDescription}`,
+    `Total Live Tools: ${tools.length}`,
+    `Supported Languages: ${SUPPORTED_LANG_LABEL}`,
+    `Data Retention: Browser-processed files never leave the device. Temporary server uploads/records are automatically deleted 24 hours after creation. Short URLs remain active.`,
     `Access Policy: Public documentation and utilities require no registration, subscription, or authentication.`,
     '',
   ];
@@ -459,10 +486,18 @@ export function buildLlmsFullTxt(
         `- Details: ${tool.longDescription}`,
         `- Inputs: ${formats.inputFormats.join(', ')}`,
         `- Outputs: ${formats.outputFormats.join(', ')}`,
+        `- Key Features: ${formats.features.join('; ')}`,
         `- Execution: ${formats.processingMode}`,
-        `- Steps: ${tool.steps.join(' -> ')}`,
-        ''
+        `- Steps: ${tool.steps.join(' -> ')}`
       );
+      if (tool.faqs.length > 0) {
+        lines.push('- FAQs:');
+        for (const faq of tool.faqs) {
+          lines.push(`  - Q: ${faq.question}`);
+          lines.push(`    A: ${faq.answer}`);
+        }
+      }
+      lines.push('');
     }
   }
 
@@ -489,16 +524,20 @@ export function buildAiIndexJson(
   const tools = getEffectiveToolsList(toolOverrides).filter((t) => t.enabled && !t.comingSoon);
 
   return {
-    schemaVersion: '1.0',
+    schemaVersion: '1.1',
     generatedAt: new Date().toISOString(),
     site: {
       name: siteConfig.brandName,
       parentBrand: siteConfig.parentBrand,
       parentUrl: siteConfig.parentUrl,
       url: baseUrl,
+      ogImage: `${baseUrl}/og-image.jpg`,
       description: seoConfig.defaultDescription,
       access: 'free-no-login',
+      supportedLanguages: SUPPORTED_LANG_CODES,
+      dataRetentionPolicy: 'Temporary server files and records auto-delete 24 hours after creation. Short URLs remain active.',
       privacyNote: 'File processing tools execute client-side in the browser unless explicitly noted for network utilities.',
+      totalLiveTools: tools.length,
     },
     resources: {
       llmsTxt: `${baseUrl}/llms.txt`,
@@ -506,6 +545,7 @@ export function buildAiIndexJson(
       sitemapXml: `${baseUrl}/sitemap.xml`,
       directoryUrl: `${baseUrl}/directory`,
       guidesUrl: `${baseUrl}/guides`,
+      privacyPolicyUrl: `${baseUrl}/privacy-policy`,
     },
     categories: (Object.keys(CATEGORY_META) as ToolCategory[]).map((key) => ({
       id: key,
@@ -520,6 +560,7 @@ export function buildAiIndexJson(
       title: lp.h1,
       description: lp.description,
       toolIds: lp.toolIds,
+      faqs: lp.faqs,
     })),
     guides: GUIDES_CATALOG.map((g) => ({
       slug: g.slug,
@@ -528,6 +569,7 @@ export function buildAiIndexJson(
       description: g.description,
       category: g.category,
       updatedAt: g.updatedAt,
+      faqs: g.faqs,
     })),
     tools: tools.map((tool) => {
       const fm = getToolFormats(tool);
@@ -543,8 +585,11 @@ export function buildAiIndexJson(
         keywords: tool.keywords,
         inputFormats: fm.inputFormats,
         outputFormats: fm.outputFormats,
+        features: fm.features,
+        useCases: fm.useCases,
         processingMode: fm.processingMode,
         steps: tool.steps,
+        faqs: tool.faqs,
       };
     }),
   };
@@ -556,10 +601,15 @@ export interface ResolvedRouteSeo {
   description: string;
   canonicalPath: string;
   noIndex: boolean;
+  ogType: 'website' | 'article';
   h1: string;
   bodySummary: string;
   structuredData: Array<Record<string, unknown>>;
   imageUrls: string[];
+  crawlerSteps?: string[];
+  crawlerFaqs?: Array<{ question: string; answer: string }>;
+  crawlerFormats?: { inputFormats: string[]; outputFormats: string[]; processingMode: string };
+  crawlerLinks?: Array<{ label: string; href: string }>;
 }
 
 export function resolveRouteSeo(
@@ -576,16 +626,34 @@ export function resolveRouteSeo(
       ? t || seoConfig.defaultTitle
       : (seoConfig.titleTemplate || '%s | iLoveTools').replace('%s', t);
 
+  const orgId = `${baseUrl}/#organization`;
+  const rawOgImg = (seoConfig.ogImageUrl || '/og-image.jpg').trim();
+  const resolvedOgImg = rawOgImg.startsWith('http://') || rawOgImg.startsWith('https://')
+    ? rawOgImg
+    : `${baseUrl}${rawOgImg.startsWith('/') ? rawOgImg : `/${rawOgImg}`}`;
+
   const commonSchemas: Array<Record<string, unknown>> = [];
   if (seoConfig.organizationSchemaEnabled) {
+    const sameAsLinks = Array.from(
+      new Set([siteConfig.parentUrl, baseUrl].filter((u): u is string => Boolean(u && u.startsWith('http'))))
+    );
     commonSchemas.push({
       '@type': 'Organization',
+      '@id': orgId,
       name: siteConfig.parentBrand,
       url: siteConfig.parentUrl,
+      sameAs: sameAsLinks,
       brand: {
         '@type': 'Brand',
         name: siteConfig.brandName,
         url: baseUrl,
+      },
+      contactPoint: {
+        '@type': 'ContactPoint',
+        contactType: 'customer support',
+        url: `${baseUrl}/contact`,
+        ...(siteConfig.contactEmail ? { email: siteConfig.contactEmail } : {}),
+        availableLanguage: SUPPORTED_LANG_CODES,
       },
     });
   }
@@ -598,6 +666,7 @@ export function resolveRouteSeo(
       description: 'Private site administration panel.',
       canonicalPath: '/admin',
       noIndex: true,
+      ogType: 'website',
       h1: 'Admin Console',
       bodySummary: 'Private admin portal.',
       structuredData: [],
@@ -624,13 +693,32 @@ export function resolveRouteSeo(
     const description = pageData?.subtitle || staticMeta.description;
     const schemas = [...commonSchemas];
 
+    const matchedCatEntry = (Object.entries(CATEGORY_META) as Array<[ToolCategory, (typeof CATEGORY_META)[ToolCategory]]>).find(
+      ([, meta]) => meta.path === cleanPath
+    );
+    const effectiveToolsForLinks = getEffectiveToolsList(toolOverrides).filter((t) => t.enabled && !t.comingSoon);
+    const crawlerLinks = matchedCatEntry
+      ? effectiveToolsForLinks
+          .filter((t) => t.category === matchedCatEntry[0])
+          .slice(0, 30)
+          .map((t) => ({ label: t.name, href: t.path }))
+      : isHome
+        ? effectiveToolsForLinks
+            .filter((t) => t.popular)
+            .slice(0, 16)
+            .map((t) => ({ label: t.name, href: t.path }))
+        : undefined;
+
     if (isHome) {
       if (seoConfig.websiteSchemaEnabled) {
         schemas.push({
           '@type': 'WebSite',
+          '@id': `${baseUrl}/#website`,
           name: siteConfig.brandName,
           url: baseUrl,
+          inLanguage: SUPPORTED_LANG_CODES,
           description,
+          publisher: { '@id': orgId },
           potentialAction: {
             '@type': 'SearchAction',
             target: `${baseUrl}/all-tools?q={search_term_string}`,
@@ -641,11 +729,17 @@ export function resolveRouteSeo(
       if (seoConfig.webAppSchemaEnabled) {
         schemas.push({
           '@type': 'WebApplication',
+          '@id': `${baseUrl}/#webapp`,
           name: siteConfig.brandName,
           url: baseUrl,
           applicationCategory: 'UtilitiesApplication',
           operatingSystem: 'All',
+          browserRequirements: 'Requires a modern web browser with JavaScript enabled.',
+          isAccessibleForFree: true,
+          inLanguage: SUPPORTED_LANG_CODES,
+          image: resolvedOgImg,
           description,
+          provider: { '@id': orgId },
           offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
         });
       }
@@ -654,6 +748,7 @@ export function resolveRouteSeo(
         '@type': 'WebPage',
         name: staticMeta.h1,
         url: `${baseUrl}${cleanPath}`,
+        inLanguage: SUPPORTED_LANG_CODES,
         description,
       });
       schemas.push({
@@ -676,16 +771,20 @@ export function resolveRouteSeo(
       }
     }
 
+    const lp = SEO_LANDING_PAGES[cleanPath];
     return {
       status: 200,
       title,
       description,
       canonicalPath: cleanPath,
       noIndex: false,
+      ogType: 'website',
       h1: staticMeta.h1,
-      bodySummary: description,
+      bodySummary: lp ? `${lp.intro} ${lp.highlights.join(' ')}` : description,
       structuredData: schemas,
-      imageUrls: [],
+      imageUrls: [resolvedOgImg],
+      crawlerFaqs: lp?.faqs,
+      crawlerLinks,
     };
   }
 
@@ -694,12 +793,18 @@ export function resolveRouteSeo(
     const slug = cleanPath.slice('/guides/'.length);
     const guide = GUIDES_CATALOG.find((g) => g.slug === slug);
     if (guide) {
+      const effectiveTools = getEffectiveToolsList(toolOverrides);
+      const relatedLinks = guide.relatedToolIds
+        .map((id) => effectiveTools.find((t) => t.id === id && t.enabled))
+        .filter((t): t is NonNullable<typeof t> => Boolean(t))
+        .map((t) => ({ label: t.name, href: t.path }));
       return {
         status: 200,
         title: formatTitle(guide.title),
         description: guide.description,
         canonicalPath: `/guides/${guide.slug}`,
         noIndex: false,
+        ogType: 'article',
         h1: guide.title,
         bodySummary: `${guide.description} ${guide.sections.map((s) => `${s.heading}: ${s.paragraphs.join(' ')}`).join(' ')}`,
         structuredData: [
@@ -708,9 +813,11 @@ export function resolveRouteSeo(
             '@type': 'Article',
             headline: guide.title,
             description: guide.description,
+            image: resolvedOgImg,
             datePublished: guide.publishedAt,
             dateModified: guide.updatedAt,
-            author: { '@type': 'Organization', name: siteConfig.parentBrand, url: siteConfig.parentUrl },
+            inLanguage: 'en',
+            author: { '@id': orgId },
             publisher: { '@type': 'Organization', name: siteConfig.brandName, url: baseUrl },
             mainEntityOfPage: `${baseUrl}/guides/${guide.slug}`,
           },
@@ -735,7 +842,9 @@ export function resolveRouteSeo(
               ]
             : []),
         ],
-        imageUrls: [],
+        imageUrls: [resolvedOgImg],
+        crawlerFaqs: guide.faqs,
+        crawlerLinks: relatedLinks,
       };
     }
   }
@@ -746,8 +855,17 @@ export function resolveRouteSeo(
   if (tool) {
     const cat = CATEGORY_META[tool.category];
     const fm = getToolFormats(tool);
-    const title = formatTitle(tool.seoTitle || `${tool.name} – Free Online Tool`);
+    const brand = siteConfig.brandName || 'iLoveTools';
+    const rawToolTitle = tool.seoTitle
+      ? formatTitle(tool.seoTitle)
+      : `${tool.name} – Free Online Tool | ${brand}`.length <= 62
+        ? `${tool.name} – Free Online Tool | ${brand}`
+        : `${tool.name} | ${brand}`;
     const description = tool.seoDescription || tool.shortDescription;
+    const relatedLinks = tool.relatedIds
+      .map((id) => tools.find((t) => t.id === id && t.enabled))
+      .filter((t): t is NonNullable<typeof t> => Boolean(t))
+      .map((t) => ({ label: t.name, href: t.path }));
     const schemas: Array<Record<string, unknown>> = [
       ...commonSchemas,
       {
@@ -761,10 +879,16 @@ export function resolveRouteSeo(
       {
         '@type': 'SoftwareApplication',
         name: tool.name,
-        applicationCategory: 'UtilityApplication',
+        applicationCategory: 'UtilitiesApplication',
         operatingSystem: 'All',
+        browserRequirements: 'Requires a modern web browser with JavaScript enabled.',
+        isAccessibleForFree: true,
+        inLanguage: SUPPORTED_LANG_CODES,
+        image: resolvedOgImg,
+        featureList: fm.features,
         description: tool.seoDescription || tool.longDescription,
         url: `${baseUrl}${tool.path}`,
+        provider: { '@id': orgId },
         offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
       },
     ];
@@ -781,13 +905,39 @@ export function resolveRouteSeo(
 
     return {
       status: 200,
-      title,
+      title: rawToolTitle,
       description,
       canonicalPath: tool.path,
       noIndex: false,
+      ogType: 'website',
       h1: tool.name,
-      bodySummary: `${tool.longDescription} Input formats: ${fm.inputFormats.join(', ')}. Output formats: ${fm.outputFormats.join(', ')}. ${tool.steps.join(' ')}`,
+      bodySummary: tool.longDescription,
       structuredData: schemas,
+      imageUrls: [resolvedOgImg],
+      crawlerSteps: tool.steps,
+      crawlerFaqs: tool.faqs,
+      crawlerFormats: {
+        inputFormats: fm.inputFormats,
+        outputFormats: fm.outputFormats,
+        processingMode: fm.processingMode,
+      },
+      crawlerLinks: relatedLinks,
+    };
+  }
+
+  if (cleanPath === '/expired' || cleanPath.startsWith('/files/')) {
+    return {
+      status: 410,
+      title: formatTitle('This file has expired'),
+      description:
+        'To protect your privacy, uploaded files, converted outputs, and temporary server records are automatically deleted 24 hours after creation.',
+      canonicalPath: cleanPath,
+      noIndex: true,
+      ogType: 'website',
+      h1: 'This file has expired',
+      bodySummary:
+        'This file has expired. Temporary server data and stored files are automatically deleted 24 hours after creation. Short URLs remain active.',
+      structuredData: [],
       imageUrls: [],
     };
   }
@@ -798,6 +948,7 @@ export function resolveRouteSeo(
     description: 'The requested page or tool could not be found on iLoveTools.',
     canonicalPath: cleanPath,
     noIndex: true,
+    ogType: 'website',
     h1: '404 – Page Not Found',
     bodySummary: 'The tool or page you requested could not be found.',
     structuredData: [],
@@ -931,4 +1082,79 @@ export function buildDefaultSitemapEntries(
 
   return result;
 }
+
+function escapeXmlValue(str: string): string {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+export function buildSitemapXml(
+  entries: SitemapEntryMeta[],
+  baseUrl: string,
+  options: { ogImageUrl?: string; brandName?: string } = {}
+): string {
+  const base = (baseUrl || 'https://ilovetools.thardstudio.com').replace(/\/+$/, '');
+  const rawOg = (options.ogImageUrl || '').trim();
+  const resolvedOgImg =
+    rawOg && (rawOg.startsWith('https://') || rawOg.startsWith('http://'))
+      ? rawOg
+      : rawOg.startsWith('/') && !rawOg.startsWith('//')
+        ? `${base}${rawOg}`
+        : '';
+
+  const urls = entries
+    .filter((entry) => entry.included !== false)
+    .map((entry) => {
+      const formattedPriority = formatSitemapPriority(entry.priority);
+      const imageTag =
+        resolvedOgImg && (entry.path === '/' || entry.priority >= 0.9)
+          ? `\n    <image:image>\n      <image:loc>${escapeXmlValue(resolvedOgImg)}</image:loc>\n      <image:title>${escapeXmlValue(entry.label || options.brandName || 'iLoveTools')}</image:title>\n    </image:image>`
+          : '';
+      const hreflangTags = isLocalizablePath(entry.path)
+        ? buildHreflangLinks(base, entry.path)
+            .map(
+              (alt) =>
+                `\n    <xhtml:link rel="alternate" hreflang="${escapeXmlValue(alt.hreflang)}" href="${escapeXmlValue(alt.href)}" />`
+            )
+            .join('')
+        : '';
+      return `  <url>
+    <loc>${escapeXmlValue(`${base}${entry.path}`)}</loc>
+    <lastmod>${escapeXmlValue(entry.lastmod)}</lastmod>
+    <changefreq>${escapeXmlValue(entry.changefreq)}</changefreq>
+    <priority>${formattedPriority}</priority>${hreflangTags}${imageTag}
+  </url>`;
+    })
+    .join('\n');
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+${urls}
+</urlset>`;
+}
+
+export function buildSitemapIndexXml(
+  baseUrl: string,
+  children: Array<{ path: string; lastmod: string }>
+): string {
+  const base = (baseUrl || 'https://ilovetools.thardstudio.com').replace(/\/+$/, '');
+  const items = children
+    .map(
+      (child) => `  <sitemap>
+    <loc>${escapeXmlValue(`${base}${child.path}`)}</loc>
+    <lastmod>${escapeXmlValue(child.lastmod)}</lastmod>
+  </sitemap>`
+    )
+    .join('\n');
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${items}
+</sitemapindex>`;
+}
+
 

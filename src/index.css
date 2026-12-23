@@ -2,8 +2,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans", "Noto Sans Bengali", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", "Noto Sans Bengali", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
@@ -19,6 +19,27 @@ html {
 
 h1, h2, h3, h4, .font-display {
   font-family: var(--font-display);
+}
+
+/* Comfortable line-height for Bangla matras & conjunct glyphs */
+html[lang="bn"] body {
+  line-height: 1.68;
+}
+
+html[lang="bn"] h1,
+html[lang="bn"] h2,
+html[lang="bn"] h3,
+html[lang="bn"] h4,
+html[lang="bn"] .font-display {
+  line-height: 1.35;
+}
+
+html[lang="bn"] button,
+html[lang="bn"] a,
+html[lang="bn"] input,
+html[lang="bn"] select,
+html[lang="bn"] textarea {
+  line-height: 1.48;
 }
 
 .font-mono {

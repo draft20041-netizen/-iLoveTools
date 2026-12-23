@@ -24,7 +24,7 @@
     "defaultDescription": "Free online tools by Thard Studio to merge, split, compress, and convert PDFs, edit images, generate QR codes, shorten URLs, and format code without signup.",
     "defaultKeywords": "free pdf tools, merge pdf, compress pdf, image compressor, image resizer, qr code generator, url shortener, word counter, json formatter, online utilities",
     "canonicalBaseUrl": "https://ilovetools.thardstudio.com",
-    "ogImageUrl": "",
+    "ogImageUrl": "/og-image.jpg",
     "twitterHandle": "",
     "siteLocale": "en_US",
     "organizationSchemaEnabled": true,
@@ -36,7 +36,7 @@
     "ga4MeasurementId": "",
     "indexNowKey": "",
     "redirects": [],
-    "robotsTxt": "User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\n\nSitemap: https://ilovetools.thardstudio.com/sitemap.xml",
+    "robotsTxt": "User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /expired\nDisallow: /files/\n\n# Explicit allow directives for AI search and assistant crawlers\nUser-agent: GPTBot\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /expired\nDisallow: /files/\n\nUser-agent: OAI-SearchBot\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /expired\nDisallow: /files/\n\nUser-agent: ChatGPT-User\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /expired\nDisallow: /files/\n\nUser-agent: ClaudeBot\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /expired\nDisallow: /files/\n\nUser-agent: PerplexityBot\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /expired\nDisallow: /files/\n\nUser-agent: Google-Extended\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /expired\nDisallow: /files/\n\nUser-agent: Applebot-Extended\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /expired\nDisallow: /files/\n\nUser-agent: CCBot\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /expired\nDisallow: /files/\n\nSitemap: https://ilovetools.thardstudio.com/sitemap.xml\nSitemap: https://ilovetools.thardstudio.com/sitemap-index.xml",
     "sitemapToolPaths": [
       "/pdf/merge-pdf",
       "/pdf/split-pdf",
@@ -341,6 +341,42 @@
         "label": "How Client-Side Browser Tools Protect File Privacy",
         "type": "guide",
         "lastmod": "2026-03-16",
+        "priority": 0.8,
+        "changefreq": "monthly",
+        "included": true
+      },
+      "/guides/best-free-pdf-merger-without-signup": {
+        "path": "/guides/best-free-pdf-merger-without-signup",
+        "label": "Best Free PDF Merger Without Signup: Client-Side vs Cloud",
+        "type": "guide",
+        "lastmod": "2026-04-02",
+        "priority": 0.8,
+        "changefreq": "monthly",
+        "included": true
+      },
+      "/guides/how-to-convert-heic-to-jpg-on-windows-and-android": {
+        "path": "/guides/how-to-convert-heic-to-jpg-on-windows-and-android",
+        "label": "How to Convert iPhone HEIC Photos to JPG on Windows & Android",
+        "type": "guide",
+        "lastmod": "2026-04-06",
+        "priority": 0.8,
+        "changefreq": "monthly",
+        "included": true
+      },
+      "/guides/how-to-protect-and-unlock-pdf-safely": {
+        "path": "/guides/how-to-protect-and-unlock-pdf-safely",
+        "label": "How to Password-Protect or Unlock a PDF Safely Online",
+        "type": "guide",
+        "lastmod": "2026-04-10",
+        "priority": 0.8,
+        "changefreq": "monthly",
+        "included": true
+      },
+      "/guides/how-to-reduce-image-size-for-online-form-uploads": {
+        "path": "/guides/how-to-reduce-image-size-for-online-form-uploads",
+        "label": "How to Resize & Compress Photos for Online Job, Visa & Exam Forms",
+        "type": "guide",
+        "lastmod": "2026-04-12",
         "priority": 0.8,
         "changefreq": "monthly",
         "included": true
@@ -1389,13 +1425,15 @@
         "changefreq": "weekly",
         "included": true
       }
-    }
+    },
+    "sitemapAutoRegenerate": true,
+    "sitemapScheduleHours": 6
   },
   "adConfig": {
     "enabled": true,
     "adsenseClientId": "",
     "showPlaceholders": false,
-    "estimatedEcpm": 2.5,
+    "estimatedEcpm": 0.1,
     "consentModeEnabled": true,
     "slots": {
       "home_banner": {
@@ -1462,7 +1500,9 @@
         "format": "rectangle",
         "minHeight": 250,
         "note": "Visible only on wide desktop viewports (≥1280px) beside tool instructions.",
-        "fallbackToBanner": true
+        "fallbackToBanner": true,
+        "desktopCode": "",
+        "desktopMinHeight": 90
       },
       "mobile_inline": {
         "id": "mobile_inline",
@@ -1476,7 +1516,10 @@
         "imageAlt": "",
         "format": "fluid",
         "minHeight": 50,
-        "note": "Responsive placement between homepage content sections on smaller screens."
+        "note": "Responsive placement between homepage content sections on smaller screens.",
+        "desktopCode": "",
+        "desktopMinHeight": 90,
+        "fallbackToBanner": true
       }
     },
     "customUnits": []
@@ -1491,7 +1534,7 @@
       {
         "id": "app-thard-studio",
         "name": "Thard Studio",
-        "iconUrl": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2096%2096%22%3E%3Crect%20width%3D%2296%22%20height%3D%2296%22%20rx%3D%2222%22%20fill%3D%22%23FFFFFF%22%2F%3E%3Cpolygon%20points%3D%2248%2C18%2072%2C32%2072%2C64%2048%2C78%2024%2C64%2024%2C32%22%20fill%3D%22%23EF4444%22%2F%3E%3Cpolygon%20points%3D%2242%2C38%2060%2C48%2042%2C58%22%20fill%3D%22%23FFFFFF%22%2F%3E%3C%2Fsvg%3E",
+        "iconUrl": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2096%2096%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22ts-bg%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E293B%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3ClinearGradient%20id%3D%22ts-accent%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FB7185%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23E11D48%22%2F%3E%20%3C%2FlinearGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%2296%22%20height%3D%2296%22%20rx%3D%2222%22%20fill%3D%22url(%23ts-bg)%22%2F%3E%20%3Crect%20x%3D%2220%22%20y%3D%2223%22%20width%3D%2256%22%20height%3D%2214%22%20rx%3D%227%22%20fill%3D%22url(%23ts-accent)%22%2F%3E%20%3Crect%20x%3D%2241%22%20y%3D%2231%22%20width%3D%2214%22%20height%3D%2243%22%20rx%3D%227%22%20fill%3D%22%23FFFFFF%22%2F%3E%20%3Ccircle%20cx%3D%2267%22%20cy%3D%2267%22%20r%3D%227%22%20fill%3D%22%2338BDF8%22%2F%3E%20%3C%2Fsvg%3E",
         "linkUrl": "https://thardstudio.com/",
         "position": 1,
         "enabled": true
@@ -1499,7 +1542,7 @@
       {
         "id": "app-pdf-suite",
         "name": "PDF Suite",
-        "iconUrl": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2096%2096%22%3E%3Crect%20width%3D%2296%22%20height%3D%2296%22%20rx%3D%2222%22%20fill%3D%22%23FFFFFF%22%2F%3E%3Cpath%20d%3D%22M28%2050%20L42%2064%20L68%2034%22%20fill%3D%22none%22%20stroke%3D%22%236366F1%22%20stroke-width%3D%2210%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E",
+        "iconUrl": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2096%2096%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22pdf-bg%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23F43F5E%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23BE123C%22%2F%3E%20%3C%2FlinearGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%2296%22%20height%3D%2296%22%20rx%3D%2222%22%20fill%3D%22url(%23pdf-bg)%22%2F%3E%20%3Cpath%20d%3D%22M26%2019h30l14%2014v44a5%205%200%200%201-5%205H26a5%205%200%200%201-5-5V24a5%205%200%200%201%205-5z%22%20fill%3D%22%23FFFFFF%22%2F%3E%20%3Cpath%20d%3D%22M56%2019v10a4%204%200%200%200%204%204h10z%22%20fill%3D%22%23FECDD3%22%2F%3E%20%3Crect%20x%3D%2229%22%20y%3D%2242%22%20width%3D%2238%22%20height%3D%2216%22%20rx%3D%224%22%20fill%3D%22%23E11D48%22%2F%3E%20%3Ctext%20x%3D%2248%22%20y%3D%2254%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2CHelvetica%2Csans-serif%22%20font-size%3D%2211.5%22%20font-weight%3D%22700%22%20fill%3D%22%23FFFFFF%22%3EPDF%3C%2Ftext%3E%20%3Crect%20x%3D%2230%22%20y%3D%2265%22%20width%3D%2236%22%20height%3D%223.5%22%20rx%3D%221.75%22%20fill%3D%22%23CBD5E1%22%2F%3E%20%3Crect%20x%3D%2230%22%20y%3D%2272%22%20width%3D%2224%22%20height%3D%223.5%22%20rx%3D%221.75%22%20fill%3D%22%23E2E8F0%22%2F%3E%20%3C%2Fsvg%3E",
         "linkUrl": "https://ilovetools.thardstudio.com/pdf-tools",
         "position": 2,
         "enabled": true
@@ -1507,7 +1550,7 @@
       {
         "id": "app-image-to-pdf",
         "name": "Image ↔ PDF",
-        "iconUrl": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2096%2096%22%3E%3Crect%20width%3D%2296%22%20height%3D%2296%22%20rx%3D%2222%22%20fill%3D%22%23FFFFFF%22%2F%3E%3Cpath%20d%3D%22M30%2028%20V68%20M30%2028%20L42%2028%20V52%20L54%2052%22%20fill%3D%22none%22%20stroke%3D%22%23EF4444%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22M66%2068%20V42%20M66%2042%20L52%2042%22%20fill%3D%22none%22%20stroke%3D%22%232563EB%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpolygon%20points%3D%2225%2C64%2035%2C64%2030%2C72%22%20fill%3D%22%23111827%22%2F%3E%3Cpolygon%20points%3D%2261%2C36%2071%2C36%2066%2C28%22%20fill%3D%22%232563EB%22%2F%3E%3C%2Fsvg%3E",
+        "iconUrl": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2096%2096%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22ip-bg%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%233B82F6%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230EA5E9%22%2F%3E%20%3C%2FlinearGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%2296%22%20height%3D%2296%22%20rx%3D%2222%22%20fill%3D%22url(%23ip-bg)%22%2F%3E%20%3Crect%20x%3D%2216%22%20y%3D%2220%22%20width%3D%2236%22%20height%3D%2230%22%20rx%3D%226%22%20fill%3D%22%23FFFFFF%22%2F%3E%20%3Ccircle%20cx%3D%2226%22%20cy%3D%2230%22%20r%3D%224%22%20fill%3D%22%23F59E0B%22%2F%3E%20%3Cpath%20d%3D%22M20%2045l9-10%207%207%205-5%207%208z%22%20fill%3D%22%2310B981%22%2F%3E%20%3Crect%20x%3D%2244%22%20y%3D%2246%22%20width%3D%2236%22%20height%3D%2230%22%20rx%3D%226%22%20fill%3D%22%23FFFFFF%22%2F%3E%20%3Crect%20x%3D%2251%22%20y%3D%2254%22%20width%3D%2222%22%20height%3D%223.5%22%20rx%3D%221.75%22%20fill%3D%22%23EF4444%22%2F%3E%20%3Crect%20x%3D%2251%22%20y%3D%2261%22%20width%3D%2218%22%20height%3D%223%22%20rx%3D%221.5%22%20fill%3D%22%2394A3B8%22%2F%3E%20%3Crect%20x%3D%2251%22%20y%3D%2267%22%20width%3D%2212%22%20height%3D%223%22%20rx%3D%221.5%22%20fill%3D%22%23CBD5E1%22%2F%3E%20%3Cpath%20d%3D%22M58%2028h14m0%200l-5-5m5%205l-5%205%22%20fill%3D%22none%22%20stroke%3D%22%23FFFFFF%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%20%3Cpath%20d%3D%22M38%2068H24m0%200l5-5m-5%205l5%205%22%20fill%3D%22none%22%20stroke%3D%22%23E0F2FE%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%20%3C%2Fsvg%3E",
         "linkUrl": "https://ilovetools.thardstudio.com/image-to-pdf",
         "position": 3,
         "enabled": true
@@ -1515,7 +1558,7 @@
       {
         "id": "app-photo-studio",
         "name": "Photo Studio",
-        "iconUrl": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2096%2096%22%3E%3Crect%20width%3D%2296%22%20height%3D%2296%22%20rx%3D%2222%22%20fill%3D%22%23FFFFFF%22%2F%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23F97316%22%2F%3E%3Cstop%20offset%3D%2250%25%22%20stop-color%3D%22%23EC4899%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%232563EB%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%2296%22%20height%3D%2296%22%20rx%3D%2222%22%20fill%3D%22url(%23g)%22%2F%3E%3Crect%20x%3D%2226%22%20y%3D%2220%22%20width%3D%2244%22%20height%3D%2256%22%20rx%3D%2210%22%20fill%3D%22%23FFFFFF%22%2F%3E%3Ccircle%20cx%3D%2248%22%20cy%3D%2244%22%20r%3D%2211%22%20fill%3D%22%233B82F6%22%2F%3E%3Crect%20x%3D%2234%22%20y%3D%2260%22%20width%3D%2228%22%20height%3D%226%22%20rx%3D%223%22%20fill%3D%22%23F59E0B%22%2F%3E%3C%2Fsvg%3E",
+        "iconUrl": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2096%2096%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22ps-bg%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FB923C%22%2F%3E%20%3Cstop%20offset%3D%2250%25%22%20stop-color%3D%22%23EC4899%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%237C3AED%22%2F%3E%20%3C%2FlinearGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%2296%22%20height%3D%2296%22%20rx%3D%2222%22%20fill%3D%22url(%23ps-bg)%22%2F%3E%20%3Cpath%20d%3D%22M24%2034v-8a4%204%200%200%201%204-4h8M72%2034v-8a4%204%200%200%200-4-4h-8M24%2062v8a4%204%200%200%200%204%204h8M72%2062v8a4%204%200%200%201-4%204h-8%22%20fill%3D%22none%22%20stroke%3D%22%23FFFFFF%22%20stroke-width%3D%224.5%22%20stroke-linecap%3D%22round%22%2F%3E%20%3Ccircle%20cx%3D%2248%22%20cy%3D%2248%22%20r%3D%2218%22%20fill%3D%22%23FFFFFF%22%2F%3E%20%3Ccircle%20cx%3D%2248%22%20cy%3D%2248%22%20r%3D%2211%22%20fill%3D%22url(%23ps-bg)%22%2F%3E%20%3Ccircle%20cx%3D%2248%22%20cy%3D%2248%22%20r%3D%225%22%20fill%3D%22%23FFFFFF%22%2F%3E%20%3Ccircle%20cx%3D%2265%22%20cy%3D%2231%22%20r%3D%223.5%22%20fill%3D%22%23FEF08A%22%2F%3E%20%3C%2Fsvg%3E",
         "linkUrl": "https://ilovetools.thardstudio.com/image/passport-photo-resizer",
         "position": 4,
         "enabled": true
@@ -1523,7 +1566,7 @@
       {
         "id": "app-qr-studio",
         "name": "QR & Scanner",
-        "iconUrl": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2096%2096%22%3E%3Crect%20width%3D%2296%22%20height%3D%2296%22%20rx%3D%2222%22%20fill%3D%22%23FFFFFF%22%2F%3E%3Crect%20x%3D%2220%22%20y%3D%2220%22%20width%3D%2224%22%20height%3D%2224%22%20rx%3D%224%22%20fill%3D%22%23111827%22%2F%3E%3Crect%20x%3D%2226%22%20y%3D%2226%22%20width%3D%2212%22%20height%3D%2212%22%20rx%3D%222%22%20fill%3D%22%23FFFFFF%22%2F%3E%3Crect%20x%3D%2252%22%20y%3D%2220%22%20width%3D%2224%22%20height%3D%2224%22%20rx%3D%224%22%20fill%3D%22%23111827%22%2F%3E%3Crect%20x%3D%2258%22%20y%3D%2226%22%20width%3D%2212%22%20height%3D%2212%22%20rx%3D%222%22%20fill%3D%22%23FFFFFF%22%2F%3E%3Crect%20x%3D%2220%22%20y%3D%2252%22%20width%3D%2224%22%20height%3D%2224%22%20rx%3D%224%22%20fill%3D%22%23111827%22%2F%3E%3Crect%20x%3D%2226%22%20y%3D%2258%22%20width%3D%2212%22%20height%3D%2212%22%20rx%3D%222%22%20fill%3D%22%23FFFFFF%22%2F%3E%3Crect%20x%3D%2240%22%20y%3D%2240%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%224%22%20fill%3D%22%232563EB%22%2F%3E%3Ccircle%20cx%3D%2248%22%20cy%3D%2248%22%20r%3D%223%22%20fill%3D%22%23FFFFFF%22%2F%3E%3C%2Fsvg%3E",
+        "iconUrl": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2096%2096%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22qr-bg%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231E3A8A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%2296%22%20height%3D%2296%22%20rx%3D%2222%22%20fill%3D%22url(%23qr-bg)%22%2F%3E%20%3Crect%20x%3D%2220%22%20y%3D%2220%22%20width%3D%2222%22%20height%3D%2222%22%20rx%3D%225%22%20fill%3D%22none%22%20stroke%3D%22%23FFFFFF%22%20stroke-width%3D%224.5%22%2F%3E%20%3Crect%20x%3D%2227%22%20y%3D%2227%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22%2338BDF8%22%2F%3E%20%3Crect%20x%3D%2254%22%20y%3D%2220%22%20width%3D%2222%22%20height%3D%2222%22%20rx%3D%225%22%20fill%3D%22none%22%20stroke%3D%22%23FFFFFF%22%20stroke-width%3D%224.5%22%2F%3E%20%3Crect%20x%3D%2261%22%20y%3D%2227%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22%23FFFFFF%22%2F%3E%20%3Crect%20x%3D%2220%22%20y%3D%2254%22%20width%3D%2222%22%20height%3D%2222%22%20rx%3D%225%22%20fill%3D%22none%22%20stroke%3D%22%23FFFFFF%22%20stroke-width%3D%224.5%22%2F%3E%20%3Crect%20x%3D%2227%22%20y%3D%2261%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22%23FFFFFF%22%2F%3E%20%3Crect%20x%3D%2254%22%20y%3D%2254%22%20width%3D%229%22%20height%3D%229%22%20rx%3D%222%22%20fill%3D%22%2338BDF8%22%2F%3E%20%3Crect%20x%3D%2267%22%20y%3D%2254%22%20width%3D%229%22%20height%3D%229%22%20rx%3D%222%22%20fill%3D%22%23FFFFFF%22%2F%3E%20%3Crect%20x%3D%2254%22%20y%3D%2267%22%20width%3D%229%22%20height%3D%229%22%20rx%3D%222%22%20fill%3D%22%23FFFFFF%22%2F%3E%20%3Crect%20x%3D%2267%22%20y%3D%2267%22%20width%3D%229%22%20height%3D%229%22%20rx%3D%222%22%20fill%3D%22%2338BDF8%22%2F%3E%20%3Crect%20x%3D%2214%22%20y%3D%2246%22%20width%3D%2268%22%20height%3D%224%22%20rx%3D%222%22%20fill%3D%22%2338BDF8%22%20opacity%3D%220.95%22%2F%3E%20%3C%2Fsvg%3E",
         "linkUrl": "https://ilovetools.thardstudio.com/qr-code-generator",
         "position": 5,
         "enabled": true
@@ -1531,7 +1574,7 @@
       {
         "id": "app-app-builder",
         "name": "App Builder",
-        "iconUrl": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2096%2096%22%3E%3Crect%20width%3D%2296%22%20height%3D%2296%22%20rx%3D%2222%22%20fill%3D%22%23FFFFFF%22%2F%3E%3Crect%20x%3D%2222%22%20y%3D%2224%22%20width%3D%2252%22%20height%3D%2248%22%20rx%3D%2210%22%20fill%3D%22%23EFF6FF%22%20stroke%3D%22%232563EB%22%20stroke-width%3D%224%22%2F%3E%3Cpath%20d%3D%22M38%2042%20L31%2048%20L38%2054%20M58%2042%20L65%2048%20L58%2054%20M51%2039%20L45%2057%22%20fill%3D%22none%22%20stroke%3D%22%232563EB%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E",
+        "iconUrl": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2096%2096%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22ab-bg%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%232563EB%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%234F46E5%22%2F%3E%20%3C%2FlinearGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%2296%22%20height%3D%2296%22%20rx%3D%2222%22%20fill%3D%22url(%23ab-bg)%22%2F%3E%20%3Crect%20x%3D%2218%22%20y%3D%2222%22%20width%3D%2260%22%20height%3D%2252%22%20rx%3D%2210%22%20fill%3D%22%23FFFFFF%22%20opacity%3D%220.16%22%2F%3E%20%3Crect%20x%3D%2218%22%20y%3D%2222%22%20width%3D%2260%22%20height%3D%2214%22%20rx%3D%227%22%20fill%3D%22%23FFFFFF%22%20opacity%3D%220.22%22%2F%3E%20%3Ccircle%20cx%3D%2227%22%20cy%3D%2229%22%20r%3D%222.8%22%20fill%3D%22%23FDA4AF%22%2F%3E%20%3Ccircle%20cx%3D%2236%22%20cy%3D%2229%22%20r%3D%222.8%22%20fill%3D%22%23FDE047%22%2F%3E%20%3Ccircle%20cx%3D%2245%22%20cy%3D%2229%22%20r%3D%222.8%22%20fill%3D%22%2386EFAC%22%2F%3E%20%3Cpath%20d%3D%22M36%2047l-8%208%208%208M60%2047l8%208-8%208M51%2044l-6%2022%22%20fill%3D%22none%22%20stroke%3D%22%23FFFFFF%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%20%3C%2Fsvg%3E",
         "linkUrl": "https://ilovetools.thardstudio.com/dev/html-to-app-generator",
         "position": 6,
         "enabled": true
@@ -1539,7 +1582,7 @@
       {
         "id": "app-batch-watermark",
         "name": "Batch Stamp",
-        "iconUrl": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2096%2096%22%3E%3Crect%20width%3D%2296%22%20height%3D%2296%22%20rx%3D%2222%22%20fill%3D%22%23FFFFFF%22%2F%3E%3Crect%20x%3D%2224%22%20y%3D%2220%22%20width%3D%2248%22%20height%3D%2256%22%20rx%3D%228%22%20fill%3D%22%23F8FAFC%22%20stroke%3D%22%230F172A%22%20stroke-width%3D%224%22%2F%3E%3Cline%20x1%3D%2234%22%20y1%3D%2238%22%20x2%3D%2262%22%20y2%3D%2238%22%20stroke%3D%22%2394A3B8%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%2F%3E%3Cline%20x1%3D%2234%22%20y1%3D%2249%22%20x2%3D%2256%22%20y2%3D%2249%22%20stroke%3D%22%2394A3B8%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2258%22%20cy%3D%2260%22%20r%3D%2211%22%20fill%3D%22%2310B981%22%2F%3E%3Cpath%20d%3D%22M53%2060%20L57%2064%20L64%2056%22%20fill%3D%22none%22%20stroke%3D%22%23FFFFFF%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E",
+        "iconUrl": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2096%2096%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22bw-bg%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F766E%22%2F%3E%20%3C%2FlinearGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%2296%22%20height%3D%2296%22%20rx%3D%2222%22%20fill%3D%22url(%23bw-bg)%22%2F%3E%20%3Crect%20x%3D%2228%22%20y%3D%2218%22%20width%3D%2242%22%20height%3D%2250%22%20rx%3D%226%22%20fill%3D%22%23FFFFFF%22%20opacity%3D%220.45%22%2F%3E%20%3Crect%20x%3D%2220%22%20y%3D%2226%22%20width%3D%2242%22%20height%3D%2252%22%20rx%3D%226%22%20fill%3D%22%23FFFFFF%22%2F%3E%20%3Crect%20x%3D%2228%22%20y%3D%2238%22%20width%3D%2226%22%20height%3D%224%22%20rx%3D%222%22%20fill%3D%22%230D9488%22%2F%3E%20%3Crect%20x%3D%2228%22%20y%3D%2247%22%20width%3D%2222%22%20height%3D%223.5%22%20rx%3D%221.75%22%20fill%3D%22%2394A3B8%22%2F%3E%20%3Crect%20x%3D%2228%22%20y%3D%2255%22%20width%3D%2216%22%20height%3D%223.5%22%20rx%3D%221.75%22%20fill%3D%22%23CBD5E1%22%2F%3E%20%3Ccircle%20cx%3D%2264%22%20cy%3D%2264%22%20r%3D%2215%22%20fill%3D%22%23F59E0B%22%20stroke%3D%22%23FFFFFF%22%20stroke-width%3D%223.5%22%2F%3E%20%3Cpath%20d%3D%22M58%2064l4%204%208-9%22%20fill%3D%22none%22%20stroke%3D%22%23FFFFFF%22%20stroke-width%3D%223.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%20%3C%2Fsvg%3E",
         "linkUrl": "https://ilovetools.thardstudio.com/pdf/batch-watermark-pdf",
         "position": 7,
         "enabled": true
@@ -1569,6 +1612,7 @@
       "disabled": false
     }
   ],
+  "tempFiles": [],
   "pages": {
     "about": {
       "title": "About iLoveTools",
@@ -1580,7 +1624,7 @@
       "title": "Privacy Policy",
       "subtitle": "Clear, transparent details about how iLoveTools handles your files, browser data, analytics, and third-party services.",
       "lastUpdated": "December 2026",
-      "html": "<section class=\"page-callout\">\n  <p><strong>Privacy Summary:</strong> Most tools on iLoveTools process your files entirely inside your web browser. We do not sell personal data, we do not require accounts, and we do not store copies of your PDFs, images, or text documents.</p>\n</section>\n\n<h2>1. Overview &amp; Scope</h2>\n<p>This Privacy Policy explains how <strong>iLoveTools</strong> (a product of <a href=\"https://thardstudio.com\" target=\"_blank\" rel=\"noopener noreferrer\">Thard Studio</a>, accessible at <code>https://ilovetools.thardstudio.com</code>) collects, uses, and protects information when you visit or use our website and online utilities.</p>\n<p>By accessing or using iLoveTools, you agree to the practices described in this policy. If you do not agree, please discontinue use of the site.</p>\n\n<h2>2. Local Browser Processing (Files &amp; Text)</h2>\n<p>Our core PDF, Image, QR Code, Text, Developer, and Calculator tools operate <strong>client-side inside your web browser</strong>. When you select, drag, or paste files or content into these tools:</p>\n<ul>\n  <li>Files are read into your browser's temporary local memory (RAM) only.</li>\n  <li>Processing takes place locally on your computer or mobile device.</li>\n  <li>We do <strong>not</strong> upload, transmit, inspect, or store the contents or filenames of those files on our servers.</li>\n  <li>When you close or refresh the browser tab, temporary in-memory blobs are automatically released by your browser.</li>\n</ul>\n\n<h2>3. Server-Assisted Tools (URL Utilities)</h2>\n<p>A small subset of tools inherently require network requests to function:</p>\n<ul>\n  <li><strong>URL Shortener:</strong> The destination URL you submit is validated on our server and forwarded to a supported third-party shortening provider (such as <code>is.gd</code>, <code>TinyURL</code>, or <code>v.gd</code>). Basic metadata (short code, destination URL, creation time, and aggregate click count) may be stored in our database to manage links.</li>\n  <li><strong>Redirect Checker:</strong> Submitted URLs are inspected server-side solely to trace HTTP redirect hops and return status codes safely while blocking private/internal network addresses.</li>\n</ul>\n<p>Do not submit URLs containing private passwords, secret access tokens, or confidential personal information to online link tools.</p>\n\n<h2>4. Aggregate Usage Analytics</h2>\n<p>To understand which tools are most helpful and maintain platform reliability, we collect <strong>anonymous, aggregated usage metrics</strong>, including:</p>\n<ul>\n  <li>Total page visits and daily visit counts.</li>\n  <li>Which tool ID/category was executed and whether the operation succeeded or returned an error.</li>\n  <li>Numeric file counts and total byte sizes processed (for example, \"1 file, 420 KB\") — <strong>never</strong> filenames, file contents, or pasted text.</li>\n</ul>\n<p>These aggregate counters contain no account identifiers and cannot be used to reconstruct your documents.</p>\n\n<h2>5. Browser Storage &amp; Cookies</h2>\n<p>We use browser <code>localStorage</code> minimally to save interface preferences such as your selected Light or Dark color theme. We do not use authentication cookies for general site visitors because user accounts are not required. For more details on advertising and storage technologies, please read our <a href=\"/cookie-policy\">Cookie Policy</a>.</p>\n\n<h2>6. Advertising &amp; Third-Party Services</h2>\n<p>To keep iLoveTools free for everyone, we may display advertisements provided by third-party advertising networks (such as Google AdSense or other vetted display ad partners). These third-party providers may use cookies, web beacons, or device identifiers in accordance with their own privacy policies and your regional consent preferences to deliver, cap, and measure advertisements.</p>\n<p>We do not share your local browser-processed files or pasted text with advertisers.</p>\n\n<h2>7. Data Retention &amp; Security</h2>\n<p>We apply reasonable technical and organizational safeguards including HTTPS encryption in transit, strict server-side input validation, rate limiting against abuse, and SSRF protection on network utilities. Because no method of internet transmission or electronic storage is 100% infallible, we encourage users to avoid submitting highly sensitive credentials to any online URL utility.</p>\n\n<h2>8. Children's Privacy</h2>\n<p>iLoveTools is a general-audience productivity site and does not knowingly collect personal information from children under 13 (or the minimum applicable age in your jurisdiction). If you believe a child has submitted personal data to us directly, please contact us so we can remove it promptly.</p>\n\n<h2>9. Your Privacy Rights</h2>\n<p>Depending on your region (including the EEA, UK, California, and other jurisdictions), you may have rights to request access to, correction of, or deletion of any personal information you directly provided to us (for example, via email support). You can also clear local browser preferences anytime through your browser settings or manage personalized ad settings through your ad network preferences.</p>\n\n<h2>10. Changes to This Policy</h2>\n<p>We may update this Privacy Policy periodically as we add new tools or adjust platform services. Any revisions will be posted on this page with an updated \"Last updated\" date at the top.</p>\n\n<h2>11. Contact Information</h2>\n<p>If you have questions, feedback, or privacy requests regarding iLoveTools, please contact us via our <a href=\"/contact\">Contact page</a> or email <a href=\"mailto:hello@thardstudio.com\">hello@thardstudio.com</a>.</p>"
+      "html": "<section class=\"page-callout\">\n  <p><strong>Privacy Summary:</strong> Most tools on iLoveTools process your files entirely inside your web browser. We do not sell personal data, we do not require accounts, and we do not store copies of your PDFs, images, or text documents.</p>\n</section>\n\n<h2>1. Overview &amp; Scope</h2>\n<p>This Privacy Policy explains how <strong>iLoveTools</strong> (a product of <a href=\"https://thardstudio.com\" target=\"_blank\" rel=\"noopener noreferrer\">Thard Studio</a>, accessible at <code>https://ilovetools.thardstudio.com</code>) collects, uses, and protects information when you visit or use our website and online utilities.</p>\n<p>By accessing or using iLoveTools, you agree to the practices described in this policy. If you do not agree, please discontinue use of the site.</p>\n\n<h2>2. Local Browser Processing (Files &amp; Text)</h2>\n<p>Our core PDF, Image, QR Code, Text, Developer, and Calculator tools operate <strong>client-side inside your web browser</strong>. When you select, drag, or paste files or content into these tools:</p>\n<ul>\n  <li>Files are read into your browser's temporary local memory (RAM) only.</li>\n  <li>Processing takes place locally on your computer or mobile device.</li>\n  <li>We do <strong>not</strong> upload, transmit, inspect, or store the contents or filenames of those files on our servers.</li>\n  <li>When you close or refresh the browser tab, temporary in-memory blobs are automatically released by your browser.</li>\n</ul>\n\n<h2>3. Server-Assisted Tools (URL Utilities)</h2>\n<p>A small subset of tools inherently require network requests to function:</p>\n<ul>\n  <li><strong>URL Shortener:</strong> The destination URL you submit is validated on our server and forwarded to a supported third-party shortening provider (such as <code>is.gd</code>, <code>TinyURL</code>, or <code>v.gd</code>). Basic metadata (short code, destination URL, creation time, and aggregate click count) may be stored in our database to manage links.</li>\n  <li><strong>Redirect Checker:</strong> Submitted URLs are inspected server-side solely to trace HTTP redirect hops and return status codes safely while blocking private/internal network addresses.</li>\n</ul>\n<p>Do not submit URLs containing private passwords, secret access tokens, or confidential personal information to online link tools.</p>\n\n<h2>4. Aggregate Usage Analytics</h2>\n<p>To understand which tools are most helpful and maintain platform reliability, we collect <strong>anonymous, aggregated usage metrics</strong>, including:</p>\n<ul>\n  <li>Total page visits and daily visit counts.</li>\n  <li>Which tool ID/category was executed and whether the operation succeeded or returned an error.</li>\n  <li>Numeric file counts and total byte sizes processed (for example, \"1 file, 420 KB\") — <strong>never</strong> filenames, file contents, or pasted text.</li>\n</ul>\n<p>These aggregate counters contain no account identifiers and cannot be used to reconstruct your documents.</p>\n\n<h2>5. Browser Storage &amp; Cookies</h2>\n<p>We use browser <code>localStorage</code> minimally to save interface preferences such as your selected Light or Dark color theme. We do not use authentication cookies for general site visitors because user accounts are not required. For more details on advertising and storage technologies, please read our <a href=\"/cookie-policy\">Cookie Policy</a>.</p>\n\n<h2>6. Advertising &amp; Third-Party Services</h2>\n<p>To keep iLoveTools free for everyone, we may display advertisements provided by third-party advertising networks (such as Google AdSense or other vetted display ad partners). These third-party providers may use cookies, web beacons, or device identifiers in accordance with their own privacy policies and your regional consent preferences to deliver, cap, and measure advertisements.</p>\n<p>We do not share your local browser-processed files or pasted text with advertisers.</p>\n\n<h2>7. Data Retention &amp; Security</h2>\n<p><strong>Automatic 24-Hour Deletion:</strong> Any temporary server-side user data—including uploaded files, converted or generated files, temporary records, recent tool activity logs, and runtime error logs—is automatically deleted <strong>24 hours after creation</strong> by an hourly cleanup job. When someone opens a deleted or expired item, we display “This file has expired.” Core browser-based tools process files locally in memory without uploading them to our servers, while short URLs, aggregate anonymized analytics, site settings, and content pages are kept so the site and shared links continue working.</p>\n<p>We apply reasonable technical and organizational safeguards including HTTPS encryption in transit, strict server-side input validation, rate limiting against abuse, and SSRF protection on network utilities. Because no method of internet transmission or electronic storage is 100% infallible, we encourage users to avoid submitting highly sensitive credentials to any online URL utility.</p>\n\n<h2>8. Children's Privacy</h2>\n<p>iLoveTools is a general-audience productivity site and does not knowingly collect personal information from children under 13 (or the minimum applicable age in your jurisdiction). If you believe a child has submitted personal data to us directly, please contact us so we can remove it promptly.</p>\n\n<h2>9. Your Privacy Rights</h2>\n<p>Depending on your region (including the EEA, UK, California, and other jurisdictions), you may have rights to request access to, correction of, or deletion of any personal information you directly provided to us (for example, via email support). You can also clear local browser preferences anytime through your browser settings or manage personalized ad settings through your ad network preferences.</p>\n\n<h2>10. Changes to This Policy</h2>\n<p>We may update this Privacy Policy periodically as we add new tools or adjust platform services. Any revisions will be posted on this page with an updated \"Last updated\" date at the top.</p>\n\n<h2>11. Contact Information</h2>\n<p>If you have questions, feedback, or privacy requests regarding iLoveTools, please contact us via our <a href=\"/contact\">Contact page</a> or email <a href=\"mailto:hello@thardstudio.com\">hello@thardstudio.com</a>.</p>"
     },
     "terms": {
       "title": "Terms of Service",
@@ -1596,7 +1640,7 @@
     }
   },
   "stats": {
-    "totalVisits": 10,
+    "totalVisits": 11,
     "totalRuns": 1,
     "totalFilesProcessed": 1,
     "totalBytesIn": 19,
@@ -1610,7 +1654,7 @@
       },
       "2026-12-23": {
         "runs": 0,
-        "visits": 0,
+        "visits": 1,
         "bytesIn": 0,
         "bytesOut": 0
       }
@@ -1624,18 +1668,7 @@
         "lastUsedAt": "2026-12-22T10:35:47.652Z"
       }
     },
-    "recentEvents": [
-      {
-        "id": "111574cc-ec43-42e8-baed-0fceba065032",
-        "timestamp": "2026-12-22T10:35:47.652Z",
-        "toolId": "url-shortener",
-        "category": "url",
-        "filesCount": 1,
-        "bytesIn": 19,
-        "bytesOut": 31,
-        "status": "ok"
-      }
-    ],
+    "recentEvents": [],
     "pageViews": {
       "/pdf/jpg-to-pdf": 1
     },
@@ -1653,7 +1686,7 @@
         "impressions": 2,
         "clicks": 0,
         "pageViews": 1,
-        "sessions": 0
+        "sessions": 1
       }
     },
     "adImpressionsBySlot": {

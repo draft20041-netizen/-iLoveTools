@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Search, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { CATEGORY_META } from '../data/tools';
+import { localizeCategoryMeta } from '../i18n/translations';
 import { getToolIcon } from '../utils/iconMap';
 
 export function SearchModal() {
-  const { searchOpen, setSearchOpen, enabledTools, navigate } = useApp();
+  const { searchOpen, setSearchOpen, enabledTools, navigate, language, tx } = useApp();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -58,7 +59,7 @@ export function SearchModal() {
       onClick={() => setSearchOpen(false)}
       role="dialog"
       aria-modal="true"
-      aria-label="Search tools"
+      aria-label={tx('Search tools')}
     >
       <div
         className="w-full max-w-xl rounded-2xl border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden"
@@ -72,14 +73,14 @@ export function SearchModal() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onKeyDown}
-            placeholder="Search for a tool (e.g., merge pdf, compress, qr code)..."
+            placeholder={tx('Search for a tool (e.g., merge pdf, compress, qr code)...')}
             className="w-full bg-transparent text-sm text-[#111827] dark:text-white placeholder:text-[#94A3B8] focus:outline-none"
           />
           <button
             type="button"
             onClick={() => setSearchOpen(false)}
             className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#64748B] hover:bg-slate-100 dark:hover:bg-slate-800"
-            aria-label="Close search"
+            aria-label={tx('Close search')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -87,12 +88,12 @@ export function SearchModal() {
 
         <div className="max-h-[400px] overflow-y-auto p-2">
           <div className="px-3 py-1.5 text-xs font-medium text-[#64748B] dark:text-slate-400">
-            {query.trim() ? `Matches (${results.length})` : 'Popular Tools'}
+            {query.trim() ? tx('Matches ({count})', { count: results.length }) : tx('Popular Tools')}
           </div>
           {results.length === 0 ? (
             <div className="px-4 py-10 text-center">
-              <p className="text-sm font-medium text-[#111827] dark:text-white">No tools found for “{query}”</p>
-              <p className="mt-1 text-xs text-[#64748B] dark:text-slate-400">Try searching for PDF, image, QR, URL, JSON, or calculator.</p>
+              <p className="text-sm font-medium text-[#111827] dark:text-white">{tx('No tools found for “{query}”', { query })}</p>
+              <p className="mt-1 text-xs text-[#64748B] dark:text-slate-400">{tx('Try searching for PDF, image, QR, URL, JSON, or calculator.')}</p>
             </div>
           ) : (
             <div className="space-y-0.5">
@@ -118,10 +119,10 @@ export function SearchModal() {
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-semibold text-[#111827] dark:text-white truncate">{tool.name}</span>
                         <span className="text-xs text-[#64748B] dark:text-slate-400 shrink-0">
-                          {CATEGORY_META[tool.category].shortName}
+                          {localizeCategoryMeta(tool.category, language, CATEGORY_META[tool.category]).shortName}
                         </span>
                         {tool.comingSoon && (
-                          <span className="text-xs text-amber-700 dark:text-amber-400 shrink-0">· Coming soon</span>
+                          <span className="text-xs text-amber-700 dark:text-amber-400 shrink-0">{tx('· Coming soon')}</span>
                         )}
                       </div>
                       <p className="text-xs text-[#64748B] dark:text-slate-400 truncate">{tool.shortDescription}</p>
@@ -134,8 +135,8 @@ export function SearchModal() {
           )}
         </div>
         <div className="flex items-center justify-between border-t border-[#E2E8F0] dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-900/80 px-4 py-2 text-[11px] text-[#64748B] dark:text-slate-400">
-          <span>Use ↑ ↓ to navigate · Enter to open</span>
-          <span>Esc to close</span>
+          <span>{tx('Use ↑ ↓ to navigate · Enter to open')}</span>
+          <span>{tx('Esc to close')}</span>
         </div>
       </div>
     </div>

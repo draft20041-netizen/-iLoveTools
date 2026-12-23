@@ -8,10 +8,17 @@ import {
   getLanguageMeta,
   localizeToolText,
   translate,
+  txForLang,
   VALID_LANGUAGE_CODES,
   type AppLanguage,
   type TranslationKey,
 } from '../i18n/translations';
+import {
+  isLocalizablePath,
+  stripLangPrefix,
+  withLangPrefix,
+  type LocaleCode,
+} from '../utils/localePath';
 import type {
   AdConfig,
   ContentPagesMap,
@@ -53,7 +60,7 @@ const DEFAULT_SEO_CONFIG: SeoConfig = {
   defaultKeywords:
     'free pdf tools, merge pdf, compress pdf, image compressor, image resizer, qr code generator, url shortener, word counter, json formatter, online utilities',
   canonicalBaseUrl: 'https://ilovetools.thardstudio.com',
-  ogImageUrl: '',
+  ogImageUrl: '/og-image.jpg',
   twitterHandle: '',
   siteLocale: 'en_US',
   organizationSchemaEnabled: true,
@@ -108,6 +115,7 @@ interface AppContextValue {
   language: AppLanguage;
   setLanguage: (lang: AppLanguage) => void;
   t: (key: TranslationKey) => string;
+  tx: (enText: string, vars?: Record<string, string | number>) => string;
   dir: 'ltr' | 'rtl';
   searchOpen: boolean;
   setSearchOpen: (open: boolean) => void;
@@ -133,15 +141,18 @@ interface AppContextValue {
 const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [pathname, setPathname] = useState<string>(() =>
-    typeof window !== 'undefined' ? window.location.pathname || '/' : '/'
-  );
+  const [pathname, setPathname] = useState<string>(() => {
+    if (typeof window === 'undefined') return '/';
+    return stripLangPrefix(window.location.pathname || '/').basePath;
+  });
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     if (typeof window === 'undefined') return 'light';
     return localStorage.getItem('ilovetools_theme') === 'dark' ? 'dark' : 'light';
   });
   const [language, setLanguageState] = useState<AppLanguage>(() => {
     if (typeof window === 'undefined') return 'en';
+    const urlLang = stripLangPrefix(window.location.pathname || '/').lang;
+    if (urlLang && VALID_LANGUAGE_CODES.has(urlLang)) return urlLang;
     const saved = localStorage.getItem('ilovetools_lang') as AppLanguage | null;
     if (saved && VALID_LANGUAGE_CODES.has(saved)) return saved;
     const browserLang = (navigator.language || '').slice(0, 2).toLowerCase() as AppLanguage;
@@ -380,33 +391,56 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [language, dir]);
 
-  const setLanguage = useCallback((nextLang: AppLanguage) => {
-    if (VALID_LANGUAGE_CODES.has(nextLang)) {
+  const setLanguage = useCallback(
+    (nextLang: AppLanguage) => {
+      if (!VALID_LANGUAGE_CODES.has(nextLang)) return;
       setLanguageState(nextLang);
-    }
-  }, []);
+      if (typeof window !== 'undefined') {
+        const { basePath } = stripLangPrefix(window.location.pathname || '/');
+        if (isLocalizablePath(basePath)) {
+          const nextUrlPath = withLangPrefix(basePath, nextLang as LocaleCode);
+          if (window.location.pathname !== nextUrlPath) {
+            window.history.replaceState({}, '', `${nextUrlPath}${window.location.search}${window.location.hash}`);
+          }
+        }
+      }
+    },
+    []
+  );
 
   const t = useCallback((key: TranslationKey) => translate(language, key), [language]);
+  const tx = useCallback(
+    (enText: string, vars?: Record<string, string | number>) => txForLang(language, enText, vars),
+    [language]
+  );
 
   // SPA navigation listener
   useEffect(() => {
     const onPop = () => {
-      setPathname(window.location.pathname || '/');
+      const parsed = stripLangPrefix(window.location.pathname || '/');
+      setPathname(parsed.basePath);
+      if (parsed.lang && VALID_LANGUAGE_CODES.has(parsed.lang)) {
+        setLanguageState(parsed.lang);
+      }
       window.scrollTo({ top: 0 });
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  const navigate = useCallback((nextPath: string) => {
-    const normalized = nextPath.startsWith('/') ? nextPath : `/${nextPath}`;
-    if (window.location.pathname !== normalized) {
-      window.history.pushState({}, '', normalized);
-    }
-    setPathname(normalized);
-    setSearchOpen(false);
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  }, []);
+  const navigate = useCallback(
+    (nextPath: string) => {
+      const { basePath } = stripLangPrefix(nextPath.startsWith('/') ? nextPath : `/${nextPath}`);
+      const targetUrlPath = withLangPrefix(basePath, language as LocaleCode);
+      if (window.location.pathname !== targetUrlPath) {
+        window.history.pushState({}, '', targetUrlPath);
+      }
+      setPathname(basePath);
+      setSearchOpen(false);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    },
+    [language]
+  );
 
   // Global Ctrl+K / Cmd+K search shortcut
   useEffect(() => {
@@ -544,6 +578,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     language,
     setLanguage,
     t,
+    tx,
     dir,
     searchOpen,
     setSearchOpen,

@@ -89,7 +89,9 @@ export function FileUploadZone({
         {multiple ? t('tool.selectFiles') : t('tool.selectFile')}
       </button>
 
-      <p className="mt-2.5 text-xs text-[#64748B] dark:text-slate-400">{resolvedMaxLabel}</p>
+      <p className="mt-2.5 text-xs text-[#64748B] dark:text-slate-400">
+        {resolvedMaxLabel} · {t('retention.noticeShort')}
+      </p>
     </div>
   );
 }

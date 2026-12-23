@@ -1,12 +1,38 @@
-import { Star } from 'lucide-react';
+import { useState } from 'react';
+import { Check, Share2, Star } from 'lucide-react';
 import type { EffectiveTool } from '../context/AppContext';
 import { useApp } from '../context/AppContext';
 import { getToolIcon } from '../utils/iconMap';
+import { buildToolShareUrl, copyTextToClipboard } from './ShareToolButton';
 
 export function ToolCard({ tool }: { tool: EffectiveTool }) {
-  const { navigate, favoriteToolIds, toggleFavoriteTool } = useApp();
+  const { navigate, favoriteToolIds, toggleFavoriteTool, language, t, tx } = useApp();
+  const [copied, setCopied] = useState(false);
   const Icon = getToolIcon(tool.icon);
   const isFav = favoriteToolIds.includes(tool.id);
+
+  const handleQuickShare = async (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const url = buildToolShareUrl(tool.path, language);
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: tool.name,
+          text: tool.shortDescription,
+          url,
+        });
+        return;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+      }
+    }
+    const ok = await copyTextToClipboard(url);
+    if (ok) {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    }
+  };
 
   return (
     <a
@@ -21,12 +47,25 @@ export function ToolCard({ tool }: { tool: EffectiveTool }) {
         <span className={`inline-flex h-10 w-10 items-center justify-center rounded-lg ${tool.iconTint}`}>
           <Icon className="w-5 h-5" />
         </span>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1">
           {tool.comingSoon && (
-            <span className="text-xs font-medium text-amber-700 dark:text-amber-400 whitespace-nowrap">
-              Coming soon
+            <span className="text-xs font-medium text-amber-700 dark:text-amber-400 whitespace-nowrap mr-0.5">
+              {tx('Coming soon')}
             </span>
           )}
+          <button
+            type="button"
+            onClick={handleQuickShare}
+            aria-label={copied ? t('tool.linkCopied') : `${t('tool.share')} ${tool.name}`}
+            title={copied ? t('tool.linkCopied') : t('tool.shareTitle')}
+            className={`inline-flex h-7 w-7 items-center justify-center rounded-md transition-all cursor-pointer ${
+              copied
+                ? 'text-emerald-600 bg-emerald-50 dark:text-emerald-400 dark:bg-emerald-950/60 opacity-100'
+                : 'text-[#94A3B8] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-[var(--brand-accent,#2563EB)] hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            {copied ? <Check className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
+          </button>
           <button
             type="button"
             onClick={(e) => {
@@ -34,9 +73,9 @@ export function ToolCard({ tool }: { tool: EffectiveTool }) {
               e.stopPropagation();
               toggleFavoriteTool(tool.id);
             }}
-            aria-label={isFav ? `Remove ${tool.name} from favorites` : `Pin ${tool.name} to favorites`}
-            title={isFav ? 'Remove from favorites' : 'Pin to favorites'}
-            className={`inline-flex h-7 w-7 items-center justify-center rounded-md transition-all ${
+            aria-label={isFav ? tx('Remove {name} from favorites', { name: tool.name }) : tx('Pin {name} to favorites', { name: tool.name })}
+            title={isFav ? tx('Remove from favorites') : tx('Pin to favorites')}
+            className={`inline-flex h-7 w-7 items-center justify-center rounded-md transition-all cursor-pointer ${
               isFav
                 ? 'text-amber-500 bg-amber-50 dark:bg-amber-950/50 opacity-100'
                 : 'text-[#94A3B8] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-amber-500 hover:bg-slate-100 dark:hover:bg-slate-800'

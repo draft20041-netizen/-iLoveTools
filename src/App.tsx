@@ -41,8 +41,14 @@ const GuidesListPage = lazy(() =>
 const LandingCategoryPage = lazy(() =>
   import('./pages/LandingGuidesPages').then((m) => ({ default: m.LandingCategoryPage }))
 );
+const HtmlSitemapPage = lazy(() =>
+  import('./pages/LandingGuidesPages').then((m) => ({ default: m.HtmlSitemapPage }))
+);
 const ToolPage = lazy(() =>
   import('./pages/ToolPage').then((m) => ({ default: m.ToolPage }))
+);
+const ExpiredFilePage = lazy(() =>
+  import('./pages/ExpiredFilePage').then((m) => ({ default: m.ExpiredFilePage }))
 );
 
 function RouteFallback() {
@@ -72,6 +78,8 @@ function AppRouter() {
     page = <LandingCategoryPage path="/pdf-to-image" />;
   } else if (cleanPath === '/directory') {
     page = <DirectoryPage />;
+  } else if (cleanPath === '/sitemap') {
+    page = <HtmlSitemapPage />;
   } else if (cleanPath === '/guides') {
     page = <GuidesListPage />;
   } else if (cleanPath.startsWith('/guides/')) {
@@ -94,6 +102,10 @@ function AppRouter() {
     page = <LegalPage type="terms" />;
   } else if (cleanPath === '/cookie-policy') {
     page = <LegalPage type="cookies" />;
+  } else if (cleanPath === '/expired') {
+    page = <ExpiredFilePage />;
+  } else if (cleanPath.startsWith('/files/')) {
+    page = <ExpiredFilePage fileId={cleanPath.slice('/files/'.length)} />;
   } else if (cleanPath === '/admin') {
     return (
       <div className="min-h-screen bg-[#F9FAFB] text-[#111827] dark:bg-[#0B1120] dark:text-[#F1F5F9]">

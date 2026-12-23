@@ -308,10 +308,12 @@ function SingleAdRender({
   unit,
   adsenseClientId,
   fallbackCode = '',
+  adLabel = 'Advertisement',
 }: {
   unit: RenderableAdUnit;
   adsenseClientId: string;
   fallbackCode?: string;
+  adLabel?: string;
 }) {
   const isHorizontal = unit.format === 'horizontal';
   const usingSidebarFallback = Boolean(
@@ -332,9 +334,9 @@ function SingleAdRender({
     : mobileHeight;
 
   return (
-    <div className="w-full" aria-label={`Advertisement: ${unit.name}`}>
+    <div className="w-full" aria-label={`${adLabel}: ${unit.name}`}>
       <div className="mb-0.5 text-[10px] font-medium tracking-wide text-[#94A3B8] dark:text-slate-500 text-center leading-tight">
-        Advertisement
+        {adLabel}
       </div>
       {unit.type === 'html' && isHorizontal && (
         <>
@@ -386,7 +388,7 @@ function SingleAdRender({
 }
 
 export function AdUnit({ slotId, className = '' }: AdUnitProps) {
-  const { adConfig, pathname } = useApp();
+  const { adConfig, pathname, tx } = useApp();
   const containerRef = useRef<HTMLElement>(null);
   const trackedKeyRef = useRef<string>('');
 
@@ -449,13 +451,14 @@ export function AdUnit({ slotId, className = '' }: AdUnitProps) {
       ref={containerRef}
       onClickCapture={handleAdClick}
       className={`w-full space-y-2 ${className}`}
-      aria-label="Advertisements"
+      aria-label={tx('Advertisements')}
     >
       {primaryActive && slot && (
         <SingleAdRender
           unit={slot}
           adsenseClientId={adConfig.adsenseClientId}
           fallbackCode={fallbackBannerCode}
+          adLabel={tx('Advertisement')}
         />
       )}
 
@@ -466,7 +469,7 @@ export function AdUnit({ slotId, className = '' }: AdUnitProps) {
           }`}
         >
           <span className="text-[11px] font-medium text-[#64748B] dark:text-slate-400">
-            Advertisement
+            {tx('Advertisement')}
           </span>
           <span className="mt-0.5 text-xs text-[#94A3B8] dark:text-slate-500">
             {slot.name} · Ready for AdSense, HTML/Adsterra, or banner
@@ -479,6 +482,7 @@ export function AdUnit({ slotId, className = '' }: AdUnitProps) {
           key={unit.id}
           unit={{ ...unit, format: isSidebar ? 'rectangle' : 'horizontal' }}
           adsenseClientId={adConfig.adsenseClientId}
+          adLabel={tx('Advertisement')}
         />
       ))}
     </aside>

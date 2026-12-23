@@ -5,21 +5,25 @@ import { SeoHead } from '../components/SeoHead';
 import { ToolCard } from '../components/ToolCard';
 import { useApp } from '../context/AppContext';
 import { CATEGORY_META } from '../data/tools';
+import { localizeCategoryMeta, localizeSubCategory } from '../i18n/translations';
 import type { ToolCategory } from '../types';
 
 export function CategoryPage({ category }: { category: ToolCategory | 'all' }) {
-  const { enabledTools, siteConfig } = useApp();
+  const { enabledTools, siteConfig, language, tx } = useApp();
   const [query, setQuery] = useState('');
   const [sub, setSub] = useState('all');
 
-  const meta =
+  const rawMeta =
     category === 'all'
       ? {
           name: 'All Online Tools',
+          shortName: 'All',
           description: 'Browse every free PDF, image, QR, URL, text, developer, and calculator tool in one place.',
           path: '/all-tools',
         }
       : CATEGORY_META[category];
+  const localizedMeta = localizeCategoryMeta(category, language, rawMeta);
+  const meta = { ...rawMeta, ...localizedMeta };
 
   const baseList = useMemo(
     () => (category === 'all' ? enabledTools : enabledTools.filter((t) => t.category === category)),
@@ -58,7 +62,10 @@ export function CategoryPage({ category }: { category: ToolCategory | 'all' }) {
           {meta.description}
         </p>
         <p className="mt-1.5 text-xs text-[#64748B] dark:text-slate-400 tabular-nums">
-          {workingCount} live tool(s) available · Free with no signup · {siteConfig.brandName}
+          {tx('{count} live tool(s) available · Free with no signup · {brand}', {
+            count: workingCount,
+            brand: siteConfig.brandName,
+          })}
         </p>
       </div>
 
@@ -75,7 +82,7 @@ export function CategoryPage({ category }: { category: ToolCategory | 'all' }) {
                   : 'text-[#64748B] dark:text-slate-400 hover:text-[#111827] dark:hover:text-white'
               }`}
             >
-              {item === 'all' ? 'All' : item}
+              {item === 'all' ? tx('All') : localizeSubCategory(item, language)}
             </button>
           ))}
         </div>
@@ -86,7 +93,7 @@ export function CategoryPage({ category }: { category: ToolCategory | 'all' }) {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter tools..."
+            placeholder={tx('Filter tools...')}
             className="w-full rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 pl-9 pr-3 py-2 text-sm text-[#111827] dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
         </div>
@@ -96,9 +103,9 @@ export function CategoryPage({ category }: { category: ToolCategory | 'all' }) {
 
       {filtered.length === 0 ? (
         <div className="mt-6 rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center">
-          <p className="text-sm font-medium text-[#111827] dark:text-white">No tools match “{query}”.</p>
+          <p className="text-sm font-medium text-[#111827] dark:text-white">{tx('No tools match “{query}”.', { query })}</p>
           <button type="button" onClick={() => { setQuery(''); setSub('all'); }} className="mt-3 text-xs font-semibold text-[var(--brand-accent,#2563EB)] hover:underline">
-            Reset filters
+            {tx('Reset filters')}
           </button>
         </div>
       ) : (

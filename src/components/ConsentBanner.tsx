@@ -52,7 +52,7 @@ function applyConsentToGoogle(state: ConsentState | null) {
 }
 
 export function ConsentBanner() {
-  const { pathname, seoConfig, adConfig, navigate } = useApp();
+  const { pathname, seoConfig, adConfig, navigate, tx } = useApp();
   const [stored, setStored] = useState<ConsentState | null>(() => {
     if (typeof window === 'undefined') return null;
     try {
@@ -112,7 +112,7 @@ export function ConsentBanner() {
   return (
     <div
       role="dialog"
-      aria-label="Cookie and privacy consent"
+      aria-label={tx('Cookie and privacy consent')}
       className="fixed bottom-4 left-4 right-4 z-50 mx-auto max-w-3xl rounded-2xl border border-[#CBD5E1] dark:border-slate-700 bg-white/98 dark:bg-slate-900/98 p-4 sm:p-5 shadow-xl backdrop-blur"
     >
       <div className="flex flex-col sm:flex-row sm:items-start gap-4">
@@ -121,10 +121,12 @@ export function ConsentBanner() {
         </div>
         <div className="flex-1 min-w-0">
           <h2 className="font-display text-sm font-bold text-[#111827] dark:text-white">
-            Your privacy &amp; consent preferences
+            {tx('Your privacy & consent preferences')}
           </h2>
           <p className="mt-1 text-xs text-[#475569] dark:text-slate-300 leading-relaxed">
-            iLoveTools processes PDFs and images locally in your browser. With your permission, we use cookies for Google Analytics and privacy-respecting ads that keep all tools free.{' '}
+            {tx(
+              'iLoveTools processes PDFs and images locally in your browser. With your permission, we use cookies for Google Analytics and privacy-respecting ads that keep all tools free.'
+            )}{' '}
             <a
               href="/cookie-policy"
               onClick={(e) => {
@@ -133,14 +135,14 @@ export function ConsentBanner() {
               }}
               className="underline text-[var(--brand-accent,#2563EB)]"
             >
-              Cookie Policy
+              {tx('Cookie Policy')}
             </a>
           </p>
 
           {customizing && (
             <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
               <label className="flex items-center justify-between rounded-lg border border-[#E2E8F0] dark:border-slate-700 px-3 py-2">
-                <span>Analytics (GA4)</span>
+                <span>{tx('Analytics (GA4)')}</span>
                 <input
                   type="checkbox"
                   checked={analyticsOn}
@@ -149,7 +151,7 @@ export function ConsentBanner() {
                 />
               </label>
               <label className="flex items-center justify-between rounded-lg border border-[#E2E8F0] dark:border-slate-700 px-3 py-2">
-                <span>Personalized Ads</span>
+                <span>{tx('Personalized Ads')}</span>
                 <input
                   type="checkbox"
                   checked={adsOn}
@@ -166,14 +168,14 @@ export function ConsentBanner() {
               onClick={() => saveConsent(true, true)}
               className="rounded-lg bg-[var(--brand-accent,#2563EB)] px-3.5 py-2 text-xs font-semibold text-white hover:opacity-95"
             >
-              Accept all
+              {tx('Accept all')}
             </button>
             <button
               type="button"
               onClick={() => saveConsent(false, false)}
               className="rounded-lg border border-[#E2E8F0] dark:border-slate-700 px-3.5 py-2 text-xs font-semibold text-[#334155] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
             >
-              Essential only
+              {tx('Essential only')}
             </button>
             {!customizing ? (
               <button
@@ -181,7 +183,7 @@ export function ConsentBanner() {
                 onClick={() => setCustomizing(true)}
                 className="px-2.5 py-2 text-xs font-medium text-[#64748B] dark:text-slate-400 hover:text-[#111827] dark:hover:text-white"
               >
-                Customize
+                {tx('Customize')}
               </button>
             ) : (
               <button
@@ -189,7 +191,7 @@ export function ConsentBanner() {
                 onClick={() => saveConsent(analyticsOn, adsOn)}
                 className="rounded-lg border border-blue-500 px-3 py-2 text-xs font-semibold text-blue-600 dark:text-blue-400"
               >
-                Save choices
+                {tx('Save choices')}
               </button>
             )}
           </div>

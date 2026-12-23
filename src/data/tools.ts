@@ -98,6 +98,8 @@ export const TOOLS_CATALOG: ToolDefinition[] = [
   {
     id: 'merge-pdf',
     name: 'Merge PDF',
+    seoTitle: 'Merge PDF Online Free – Combine PDF Files Privately',
+    seoDescription: 'Combine multiple PDF files into one document in your browser. Drag to reorder pages with zero signup, zero watermarks, and no server uploads.',
     shortDescription: 'Combine multiple PDF files into one document in any order you choose.',
     longDescription: 'Upload two or more PDFs, drag files to arrange the exact page sequence, and combine them into a single clean PDF inside your browser.',
     category: 'pdf',
@@ -112,12 +114,20 @@ export const TOOLS_CATALOG: ToolDefinition[] = [
       'Drag the file rows to reorder how pages will appear in the combined document.',
       'Select Merge PDF and download your merged file immediately.',
     ],
-    faqs: DEFAULT_PDF_FAQS('Merge PDF'),
+    faqs: [
+      ...DEFAULT_PDF_FAQS('Merge PDF'),
+      {
+        question: 'Is there a limit on how many PDFs I can combine?',
+        answer: 'There are no artificial daily caps or watermarks. You can merge as many files as your browser memory comfortably handles.',
+      },
+    ],
     relatedIds: ['split-pdf', 'compress-pdf', 'organize-pdf', 'rotate-pdf'],
   },
   {
     id: 'split-pdf',
     name: 'Split PDF',
+    seoTitle: 'Split PDF Online Free – Extract Pages or Ranges',
+    seoDescription: 'Separate PDF pages or extract custom page ranges like 1-3, 5 into individual PDF files or a ZIP archive—free, private, and instant.',
     shortDescription: 'Separate pages or extract custom page ranges into independent PDF files.',
     longDescription: 'Preview page thumbnails, specify custom ranges like 1-3, 5, 8-10, or split every page into its own PDF packaged neatly in a ZIP archive.',
     category: 'pdf',
@@ -138,6 +148,8 @@ export const TOOLS_CATALOG: ToolDefinition[] = [
   {
     id: 'compress-pdf',
     name: 'Compress PDF',
+    seoTitle: 'Compress PDF Online Free – Reduce PDF Size Safely',
+    seoDescription: 'Shrink PDF file size directly in your browser with lossless cleanup or balanced quality presets. Inspect real byte savings before downloading.',
     shortDescription: 'Reduce PDF file size using stream optimization or adjustable page quality.',
     longDescription: 'Compare the original and output file sizes accurately before downloading. Choose lossless structure cleanup or balanced raster compression for image-heavy PDFs.',
     category: 'pdf',
@@ -399,6 +411,8 @@ export const TOOLS_CATALOG: ToolDefinition[] = [
   {
     id: 'pdf-to-jpg',
     name: 'PDF to JPG',
+    seoTitle: 'PDF to JPG Converter – Free High-Res Batch Export',
+    seoDescription: 'Convert PDF pages to crisp JPG images with DPI and quality controls. Export single pages or batch-download everything as a ZIP with no signup.',
     shortDescription: 'Render PDF pages into sharp JPG images with quality control and ZIP export.',
     longDescription: 'Convert every page or selected page ranges into high-resolution JPG images. Preview every rendered page and download individually or as a single ZIP.',
     category: 'pdf',
@@ -438,6 +452,8 @@ export const TOOLS_CATALOG: ToolDefinition[] = [
   {
     id: 'jpg-to-pdf',
     name: 'JPG to PDF',
+    seoTitle: 'JPG to PDF Converter – Combine Photos into PDF Free',
+    seoDescription: 'Turn JPG and JPEG photos into a neat multi-page PDF. Drag to reorder, choose A4, Letter, or Fit-to-Image sizing, and download privately.',
     shortDescription: 'Turn one or more JPG photos into a neat PDF with page size and margin options.',
     longDescription: 'Drag to reorder images, pick A4, Letter, or Fit-to-Image sizing, choose portrait or landscape orientation, and generate a clean PDF.',
     category: 'pdf',
@@ -517,6 +533,8 @@ export const TOOLS_CATALOG: ToolDefinition[] = [
   {
     id: 'pdf-to-word',
     name: 'PDF to Word',
+    seoTitle: 'PDF to Word (.DOCX) Converter – Free & Private',
+    seoDescription: 'Convert PDF files into editable Microsoft Word (.docx) documents directly in your browser with headings, paragraphs, and zero server uploads.',
     shortDescription: 'Convert PDF documents into editable Microsoft Word (.docx) files in your browser.',
     longDescription: 'Extract structured headings, paragraphs, and page breaks from PDF documents into a real downloadable .docx Word file locally with zero server uploads.',
     category: 'pdf',
@@ -536,6 +554,8 @@ export const TOOLS_CATALOG: ToolDefinition[] = [
   {
     id: 'word-to-pdf',
     name: 'Word to PDF',
+    seoTitle: 'Word to PDF Converter – Free .DOCX to PDF Online',
+    seoDescription: 'Turn Microsoft Word (.docx) documents into clean paginated A4 PDF files locally in your browser—no account, no upload, no watermarks.',
     shortDescription: 'Turn DOCX Word documents into clean paginated PDF files directly in browser.',
     longDescription: 'Convert Microsoft Word (.docx) headings, paragraphs, lists, and tables into clean paginated A4 PDF pages right on your device.',
     category: 'pdf',
@@ -555,6 +575,8 @@ export const TOOLS_CATALOG: ToolDefinition[] = [
   {
     id: 'pdf-to-excel',
     name: 'PDF to Excel',
+    seoTitle: 'PDF to Excel (.XLSX) Converter – Extract Tables Free',
+    seoDescription: 'Extract tables and structured rows from PDF documents into real downloadable Excel (.xlsx) spreadsheets privately inside your browser.',
     shortDescription: 'Extract PDF tables and rows into real Excel (.xlsx) spreadsheets.',
     longDescription: 'Detect rows and column gaps from PDF text coordinates across every page and export a genuine multi-sheet or combined .xlsx spreadsheet locally.',
     category: 'pdf',
@@ -631,6 +653,8 @@ export const TOOLS_CATALOG: ToolDefinition[] = [
   {
     id: 'protect-pdf',
     name: 'Protect PDF',
+    seoTitle: 'Protect PDF – Add AES-256 Password Locally & Free',
+    seoDescription: 'Encrypt sensitive PDFs with AES-256 open passwords and print/copy permissions directly in your browser. Zero uploads, 100% private security.',
     shortDescription: 'Encrypt a PDF with real AES-256 open password and usage permissions.',
     longDescription: 'Lock sensitive PDF documents locally in your browser using standard AES-256 encryption with customizable printing, copying, and editing permissions.',
     category: 'pdf',
@@ -650,6 +674,8 @@ export const TOOLS_CATALOG: ToolDefinition[] = [
   {
     id: 'unlock-pdf',
     name: 'Unlock PDF',
+    seoTitle: 'Unlock PDF Online Free – Remove PDF Password Safely',
+    seoDescription: 'Remove password protection or print/copy restrictions from PDFs you are authorized to access—decrypted locally with zero file uploads.',
     shortDescription: 'Remove password protection from PDFs you are authorized to access.',
     longDescription: 'Decrypt password-protected or restricted PDF files locally inside your browser and save a clean unlocked copy without uploading private documents.',
     category: 'pdf',
@@ -671,6 +697,8 @@ export const TOOLS_CATALOG: ToolDefinition[] = [
   {
     id: 'image-compressor',
     name: 'Image Compressor',
+    seoTitle: 'Image Compressor – Shrink JPG, PNG, WebP & AVIF Free',
+    seoDescription: 'Batch compress JPG, PNG, WebP, and AVIF images locally in your browser. Compare real before/after file sizes and download individually or as ZIP.',
     shortDescription: 'Compress JPG, PNG, WebP, and AVIF images with real before/after byte savings.',
     longDescription: 'Batch compress images right in your browser. Adjust quality, optionally cap max dimensions, inspect actual savings per image, and download individually or as a ZIP.',
     category: 'image',
@@ -691,6 +719,8 @@ export const TOOLS_CATALOG: ToolDefinition[] = [
   {
     id: 'image-resizer',
     name: 'Image Resizer',
+    seoTitle: 'Image Resizer Online – Exact Pixels & Aspect Lock',
+    seoDescription: 'Resize photos and graphics by exact width, height, or percentage in your browser. Keep sharp proportions and export JPG, PNG, or WebP free.',
     shortDescription: 'Resize images by exact pixels or percentage with aspect ratio lock.',
     longDescription: 'Scale photos, thumbnails, or social graphics quickly while keeping crisp proportions and choosing output format.',
     category: 'image',
@@ -711,6 +741,8 @@ export const TOOLS_CATALOG: ToolDefinition[] = [
   {
     id: 'image-converter',
     name: 'Image Converter',
+    seoTitle: 'Image Converter – JPG, PNG, WebP & AVIF Online Free',
+    seoDescription: 'Convert images between JPG, PNG, WebP, and AVIF with quality and transparency background controls—processed privately inside your browser.',
     shortDescription: 'Convert images between JPG, PNG, WebP, and AVIF with quality controls.',
     longDescription: 'Switch image formats cleanly with transparency fill handling when converting to JPG.',
     category: 'image',
@@ -862,6 +894,8 @@ export const TOOLS_CATALOG: ToolDefinition[] = [
   {
     id: 'heic-to-jpg',
     name: 'HEIC to JPG',
+    seoTitle: 'HEIC to JPG Converter – Convert iPhone Photos Free',
+    seoDescription: 'Convert Apple iPhone HEIC and HEIF photos to JPG, PNG, or WebP locally via WebAssembly. Batch ZIP download, zero uploads, works on Windows.',
     shortDescription: 'Convert Apple iPhone HEIC and HEIF photos to JPG, PNG, or WebP in browser.',
     longDescription: 'Decode Apple iPhone HEIC/HEIF photos locally in your browser via WebAssembly, compare quality with our interactive slider, and download individual files or a batch ZIP.',
     category: 'image',
@@ -919,6 +953,8 @@ export const TOOLS_CATALOG: ToolDefinition[] = [
   {
     id: 'passport-photo-resizer',
     name: 'Passport Photo Resizer',
+    seoTitle: 'Passport Photo Resizer – 300 DPI ID & Visa Maker',
+    seoDescription: 'Create 300 DPI passport, visa, and stamp-size photos for US, UK, EU, Bangladesh, India & 20+ countries with crop guides and 4×6/A4 print sheets.',
     shortDescription: 'Make passport, visa, stamp, and custom ID photos for 20+ countries with free zoom, drag crop, and print sheets.',
     longDescription: 'Zoom in/out freely, drag to pan, straighten, choose a background color, align with face guides, and export crisp 300 DPI photos or multi-copy print sheets for US, UK/EU, Bangladesh, India, Pakistan, Canada, Australia, China, Japan, UAE/Saudi, Stamp (20×25 mm), and custom mm/in/px sizes.',
     category: 'image',
@@ -940,6 +976,8 @@ export const TOOLS_CATALOG: ToolDefinition[] = [
   {
     id: 'background-remover',
     name: 'Background Remover',
+    seoTitle: 'Background Remover – Transparent PNG Cutout Free',
+    seoDescription: 'Remove solid white or studio photo backgrounds into clean transparent PNG cutouts right in your browser with tolerance and edge controls.',
     shortDescription: 'Remove solid or studio backgrounds into a transparent PNG using color tolerance.',
     longDescription: 'Click any background color directly on your photo, tune tolerance and edge softness, and export a clean transparent PNG previewed on a checkerboard.',
     category: 'image',
@@ -1005,6 +1043,8 @@ export const TOOLS_CATALOG: ToolDefinition[] = [
   {
     id: 'qr-code-generator',
     name: 'QR Code Generator',
+    seoTitle: 'QR Code Generator – Free Custom PNG & SVG QR Codes',
+    seoDescription: 'Create permanent, non-expiring QR codes with custom colors, error correction, and logo overlays. Download print-ready PNG or vector SVG free.',
     shortDescription: 'Create custom PNG and SVG QR codes with colors, error correction, and center logo.',
     longDescription: 'Customize foreground/background colors, output resolution, error correction level, and optional logo overlay with live instant preview.',
     category: 'qr',
@@ -1124,6 +1164,8 @@ export const TOOLS_CATALOG: ToolDefinition[] = [
   {
     id: 'url-shortener',
     name: 'URL Shortener',
+    seoTitle: 'Free URL Shortener – Custom Aliases & Click Stats',
+    seoDescription: 'Shorten long URLs into permanent clean links with custom aliases, QR codes, and real-time click analytics—free with no account required.',
     shortDescription: 'Create clean short links with optional custom aliases, QR codes, and click stats.',
     longDescription: 'Shorten long URLs with built-in scheme validation, spam domain blocking, rate limiting, and live click tracking managed from the platform.',
     category: 'url',
@@ -1223,6 +1265,8 @@ export const TOOLS_CATALOG: ToolDefinition[] = [
   {
     id: 'word-counter',
     name: 'Word Counter',
+    seoTitle: 'Word Counter – Live Words, Characters & Read Time',
+    seoDescription: 'Count words, characters, sentences, paragraphs, reading time, and top keywords live as you type or paste—free, fast, and distraction-free.',
     shortDescription: 'Count words, characters, sentences, paragraphs, reading time, and top keywords.',
     longDescription: 'Clean distraction-free editor with live statistics calculated instantaneously as you type or paste.',
     category: 'text',
@@ -1344,6 +1388,8 @@ export const TOOLS_CATALOG: ToolDefinition[] = [
   {
     id: 'json-formatter',
     name: 'JSON Formatter',
+    seoTitle: 'JSON Formatter & Validator – Pretty Print or Minify',
+    seoDescription: 'Format, validate, sort keys, and minify JSON payloads directly in your browser. Debug API responses safely with zero server transmission.',
     shortDescription: 'Prettify, minify, validate, and sort keys in any JSON payload.',
     longDescription: 'Cleanly inspect API responses with 2-space or 4-space indentation, one-click minification, and alphabetical key sorting.',
     category: 'text',

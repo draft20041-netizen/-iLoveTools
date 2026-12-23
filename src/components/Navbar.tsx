@@ -14,6 +14,7 @@ export function Navbar() {
     language,
     setLanguage,
     t,
+    tx,
     setSearchOpen,
     siteConfig,
     enabledTools,
@@ -75,7 +76,7 @@ export function Navbar() {
         </a>
 
         {/* Zone 2: Concise single-line nav links */}
-        <nav className="hidden lg:flex items-center gap-6" aria-label="Main navigation">
+        <nav className="hidden lg:flex items-center gap-6" aria-label={tx('Main navigation')}>
           <a
             href="/all-tools"
             onClick={(e) => {
@@ -310,7 +311,7 @@ export function Navbar() {
             type="button"
             onClick={toggleTheme}
             className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E2E8F0] dark:border-slate-700 text-[#475569] dark:text-slate-300 hover:bg-[#F8FAFC] dark:hover:bg-slate-800 transition-colors shrink-0"
-            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-label={theme === 'dark' ? tx('Switch to light mode') : tx('Switch to dark mode')}
           >
             {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
@@ -319,7 +320,7 @@ export function Navbar() {
             type="button"
             onClick={() => setMobileOpen((o) => !o)}
             className="inline-flex lg:hidden h-9 w-9 items-center justify-center rounded-lg border border-[#E2E8F0] dark:border-slate-700 text-[#475569] dark:text-slate-300 hover:bg-[#F8FAFC] dark:hover:bg-slate-800 transition-colors shrink-0"
-            aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-label={mobileOpen ? tx('Close navigation menu') : tx('Open navigation menu')}
             aria-expanded={mobileOpen}
           >
             {mobileOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}

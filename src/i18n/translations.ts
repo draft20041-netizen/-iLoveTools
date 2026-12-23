@@ -1,4 +1,14 @@
-export type AppLanguage = 'en' | 'es' | 'hi' | 'fr' | 'pt' | 'ar' | 'de';
+import {
+  BN_STRINGS,
+  BN_TOOL_LOCALIZATIONS,
+  localizeCategoryMeta,
+  localizeSubCategory,
+  txForLang,
+} from './bnData';
+
+export { localizeCategoryMeta, localizeSubCategory, txForLang };
+
+export type AppLanguage = 'en' | 'es' | 'hi' | 'fr' | 'pt' | 'ar' | 'de' | 'bn';
 
 export interface LanguageMeta {
   code: AppLanguage;
@@ -12,6 +22,7 @@ export const SUPPORTED_LANGUAGES: LanguageMeta[] = [
   { code: 'en', label: 'English', nativeLabel: 'English', shortCode: 'EN', dir: 'ltr' },
   { code: 'es', label: 'Spanish', nativeLabel: 'Español', shortCode: 'ES', dir: 'ltr' },
   { code: 'hi', label: 'Hindi', nativeLabel: 'हिन्दी', shortCode: 'HI', dir: 'ltr' },
+  { code: 'bn', label: 'Bangla', nativeLabel: 'বাংলা', shortCode: 'BN', dir: 'ltr' },
   { code: 'fr', label: 'French', nativeLabel: 'Français', shortCode: 'FR', dir: 'ltr' },
   { code: 'pt', label: 'Portuguese', nativeLabel: 'Português', shortCode: 'PT', dir: 'ltr' },
   { code: 'ar', label: 'Arabic', nativeLabel: 'العربية', shortCode: 'AR', dir: 'rtl' },
@@ -92,6 +103,12 @@ const EN_STRINGS = {
   'tool.home': 'Home',
   'tool.pin': 'Pin Tool',
   'tool.pinned': 'Pinned',
+  'tool.share': 'Share',
+  'tool.shareTitle': 'Share this tool',
+  'tool.copyLink': 'Copy link',
+  'tool.linkCopied': 'Copied!',
+  'tool.shareDevice': 'Share via device',
+  'tool.shareEmail': 'Email',
   'tool.formatsTitle': 'Supported Formats & Capabilities',
   'tool.inputs': 'Inputs:',
   'tool.outputs': 'Outputs:',
@@ -125,6 +142,14 @@ const EN_STRINGS = {
   'footer.privacy': 'Privacy Policy',
   'footer.terms': 'Terms of Service',
   'footer.cookies': 'Cookie Policy',
+
+  'retention.noticeShort': 'Server data & temporary files are automatically deleted after 24 hours.',
+  'retention.expiredTitle': 'This file has expired',
+  'retention.expiredBody':
+    'To protect your privacy, uploaded files, converted outputs, and temporary server records are automatically deleted 24 hours after creation. Short URLs remain active.',
+  'retention.expiresIn': 'Deletes in',
+  'retention.downloadBtn': 'Download File',
+  'retention.backHome': 'Go back home',
 } as const;
 
 export type TranslationKey = keyof typeof EN_STRINGS;
@@ -199,6 +224,12 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     'tool.home': 'Inicio',
     'tool.pin': 'Fijar',
     'tool.pinned': 'Fijada',
+    'tool.share': 'Compartir',
+    'tool.shareTitle': 'Compartir esta herramienta',
+    'tool.copyLink': 'Copiar enlace',
+    'tool.linkCopied': '¡Copiado!',
+    'tool.shareDevice': 'Compartir en dispositivo',
+    'tool.shareEmail': 'Correo',
     'tool.formatsTitle': 'Formatos compatibles y capacidades',
     'tool.inputs': 'Entradas:',
     'tool.outputs': 'Salidas:',
@@ -231,6 +262,13 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     'footer.privacy': 'Política de privacidad',
     'footer.terms': 'Términos de servicio',
     'footer.cookies': 'Política de cookies',
+    'retention.noticeShort': 'Los datos y archivos temporales del servidor se eliminan automáticamente tras 24 horas.',
+    'retention.expiredTitle': 'Este archivo ha caducado',
+    'retention.expiredBody':
+      'Para proteger tu privacidad, los archivos subidos, convertidos y registros temporales del servidor se eliminan automáticamente 24 horas después de su creación. Los enlaces cortos siguen activos.',
+    'retention.expiresIn': 'Se elimina en',
+    'retention.downloadBtn': 'Descargar archivo',
+    'retention.backHome': 'Volver al inicio',
   },
   hi: {
     'nav.allTools': 'सभी टूल्स',
@@ -300,6 +338,12 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     'tool.home': 'होम',
     'tool.pin': 'पिन करें',
     'tool.pinned': 'पिन किया गया',
+    'tool.share': 'शेयर करें',
+    'tool.shareTitle': 'इस टूल को शेयर करें',
+    'tool.copyLink': 'लिंक कॉपी करें',
+    'tool.linkCopied': 'कॉपी हो गया!',
+    'tool.shareDevice': 'डिवाइस से शेयर करें',
+    'tool.shareEmail': 'ईमेल',
     'tool.formatsTitle': 'समर्थित फ़ॉर्मेट और क्षमताएँ',
     'tool.inputs': 'इनपुट:',
     'tool.outputs': 'आउटपुट:',
@@ -332,6 +376,13 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     'footer.privacy': 'गोपनीयता नीति',
     'footer.terms': 'सेवा की शर्तें',
     'footer.cookies': 'कुकी नीति',
+    'retention.noticeShort': 'सर्वर डेटा और अस्थायी फ़ाइलें 24 घंटे बाद अपने-आप हटा दी जाती हैं।',
+    'retention.expiredTitle': 'यह फ़ाइल समाप्त हो गई है',
+    'retention.expiredBody':
+      'आपकी गोपनीयता की सुरक्षा के लिए, अपलोड की गई फ़ाइलें, कन्वर्ट किए गए परिणाम और अस्थायी सर्वर रिकॉर्ड बनने के 24 घंटे बाद अपने-आप हटा दिए जाते हैं। शॉर्ट लिंक सक्रिय रहते हैं।',
+    'retention.expiresIn': 'हटाए जाने में शेष',
+    'retention.downloadBtn': 'फ़ाइल डाउनलोड करें',
+    'retention.backHome': 'होम पर वापस जाएँ',
   },
   fr: {
     'nav.allTools': 'Tous les outils',
@@ -401,6 +452,12 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     'tool.home': 'Accueil',
     'tool.pin': 'Épingler',
     'tool.pinned': 'Épinglé',
+    'tool.share': 'Partager',
+    'tool.shareTitle': 'Partager cet outil',
+    'tool.copyLink': 'Copier le lien',
+    'tool.linkCopied': 'Copié !',
+    'tool.shareDevice': 'Partager via l’appareil',
+    'tool.shareEmail': 'E-mail',
     'tool.formatsTitle': 'Formats pris en charge et capacités',
     'tool.inputs': 'Entrées :',
     'tool.outputs': 'Sorties :',
@@ -433,6 +490,13 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     'footer.privacy': 'Confidentialité',
     'footer.terms': 'Conditions',
     'footer.cookies': 'Cookies',
+    'retention.noticeShort': 'Les données et fichiers temporaires du serveur sont supprimés automatiquement après 24 heures.',
+    'retention.expiredTitle': 'Ce fichier a expiré',
+    'retention.expiredBody':
+      'Pour protéger votre vie privée, les fichiers téléversés, convertis et enregistrements temporaires du serveur sont automatiquement supprimés 24 heures après leur création. Les liens courts restent actifs.',
+    'retention.expiresIn': 'Suppression dans',
+    'retention.downloadBtn': 'Télécharger le fichier',
+    'retention.backHome': 'Retour à l’accueil',
   },
   pt: {
     'nav.allTools': 'Todas as ferramentas',
@@ -502,6 +566,12 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     'tool.home': 'Início',
     'tool.pin': 'Fixar',
     'tool.pinned': 'Fixada',
+    'tool.share': 'Compartilhar',
+    'tool.shareTitle': 'Compartilhar esta ferramenta',
+    'tool.copyLink': 'Copiar link',
+    'tool.linkCopied': 'Copiado!',
+    'tool.shareDevice': 'Compartilhar no dispositivo',
+    'tool.shareEmail': 'E-mail',
     'tool.formatsTitle': 'Formatos suportados e recursos',
     'tool.inputs': 'Entradas:',
     'tool.outputs': 'Saídas:',
@@ -534,6 +604,13 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     'footer.privacy': 'Privacidade',
     'footer.terms': 'Termos de uso',
     'footer.cookies': 'Cookies',
+    'retention.noticeShort': 'Os dados e arquivos temporários do servidor são excluídos automaticamente após 24 horas.',
+    'retention.expiredTitle': 'Este arquivo expirou',
+    'retention.expiredBody':
+      'Para proteger sua privacidade, arquivos enviados, resultados convertidos e registros temporários do servidor são excluídos automaticamente 24 horas após a criação. Os links curtos continuam ativos.',
+    'retention.expiresIn': 'Exclui em',
+    'retention.downloadBtn': 'Baixar arquivo',
+    'retention.backHome': 'Voltar ao início',
   },
   ar: {
     'nav.allTools': 'كل الأدوات',
@@ -603,6 +680,12 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     'tool.home': 'الرئيسية',
     'tool.pin': 'تثبيت',
     'tool.pinned': 'مثبتة',
+    'tool.share': 'مشاركة',
+    'tool.shareTitle': 'مشاركة هذه الأداة',
+    'tool.copyLink': 'نسخ الرابط',
+    'tool.linkCopied': 'تم النسخ!',
+    'tool.shareDevice': 'مشاركة عبر الجهاز',
+    'tool.shareEmail': 'بريد إلكتروني',
     'tool.formatsTitle': 'الصيغ المدعومة والإمكانات',
     'tool.inputs': 'المدخلات:',
     'tool.outputs': 'المخرجات:',
@@ -635,6 +718,13 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     'footer.privacy': 'سياسة الخصوصية',
     'footer.terms': 'شروط الخدمة',
     'footer.cookies': 'سياسة ملفات الارتباط',
+    'retention.noticeShort': 'يتم حذف بيانات الخادم والملفات المؤقتة تلقائياً بعد 24 ساعة.',
+    'retention.expiredTitle': 'انتهت صلاحية هذا الملف',
+    'retention.expiredBody':
+      'لحماية خصوصيتك، يتم حذف الملفات المرفوعة والنتائج المحوّلة والسجلات المؤقتة على الخادم تلقائياً بعد 24 ساعة من إنشائها. تبقى الروابط المختصرة فعّالة.',
+    'retention.expiresIn': 'يُحذف خلال',
+    'retention.downloadBtn': 'تنزيل الملف',
+    'retention.backHome': 'العودة للرئيسية',
   },
   de: {
     'nav.allTools': 'Alle Tools',
@@ -704,6 +794,12 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     'tool.home': 'Start',
     'tool.pin': 'Anheften',
     'tool.pinned': 'Angeheftet',
+    'tool.share': 'Teilen',
+    'tool.shareTitle': 'Dieses Tool teilen',
+    'tool.copyLink': 'Link kopieren',
+    'tool.linkCopied': 'Kopiert!',
+    'tool.shareDevice': 'Über Gerät teilen',
+    'tool.shareEmail': 'E-Mail',
     'tool.formatsTitle': 'Unterstützte Formate & Funktionen',
     'tool.inputs': 'Eingaben:',
     'tool.outputs': 'Ausgaben:',
@@ -736,7 +832,15 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     'footer.privacy': 'Datenschutz',
     'footer.terms': 'Nutzungsbedingungen',
     'footer.cookies': 'Cookie-Richtlinie',
+    'retention.noticeShort': 'Serverdaten und temporäre Dateien werden nach 24 Stunden automatisch gelöscht.',
+    'retention.expiredTitle': 'Diese Datei ist abgelaufen',
+    'retention.expiredBody':
+      'Zum Schutz Ihrer Privatsphäre werden hochgeladene Dateien, konvertierte Ergebnisse und temporäre Serverdaten 24 Stunden nach der Erstellung automatisch gelöscht. Kurz-URLs bleiben aktiv.',
+    'retention.expiresIn': 'Wird gelöscht in',
+    'retention.downloadBtn': 'Datei herunterladen',
+    'retention.backHome': 'Zur Startseite',
   },
+  bn: BN_STRINGS as Partial<Record<TranslationKey, string>>,
 };
 
 export function translate(lang: AppLanguage, key: TranslationKey): string {
@@ -934,6 +1038,10 @@ export function localizeToolText(
 ): { name: string; shortDescription: string } {
   if (lang === 'en' || hasCustomOverride) {
     return { name: fallbackName, shortDescription: fallbackDescription };
+  }
+  if (lang === 'bn') {
+    const bn = BN_TOOL_LOCALIZATIONS[toolId];
+    if (bn) return bn;
   }
   const localized = TOOL_LOCALIZATIONS[toolId]?.[lang];
   if (!localized) {

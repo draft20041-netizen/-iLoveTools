@@ -12,7 +12,11 @@
       name="keywords"
       content="free pdf tools, merge pdf, compress pdf, image compressor, image resizer, qr code generator, url shortener, word counter, json formatter, online utilities"
     />
+    <meta name="author" content="Thard Studio" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="theme-color" content="#2563EB" />
+    <link rel="alternate" type="text/plain" href="/llms.txt" title="LLMs Context" />
+    <link rel="alternate" type="application/json" href="/ai-index.json" title="AI Tool Index" />
     <meta property="og:title" content="iLoveTools – Free Online PDF, Image &amp; Productivity Tools" />
     <meta
       property="og:description"
@@ -21,23 +25,29 @@
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="en_US" />
     <meta property="og:site_name" content="iLoveTools" />
+    <meta property="og:image" content="https://ilovetools.thardstudio.com/og-image.jpg" />
+    <meta property="og:image:width" content="1376" />
+    <meta property="og:image:height" content="768" />
+    <meta property="og:image:alt" content="iLoveTools – 116 Free Online PDF, Image &amp; Productivity Tools" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="iLoveTools – Free Online PDF, Image &amp; Productivity Tools" />
     <meta
       name="twitter:description"
       content="Free online PDF, image, QR, URL, and productivity tools by Thard Studio. No accounts, no subscriptions, no paywalls."
     />
+    <meta name="twitter:image" content="https://ilovetools.thardstudio.com/og-image.jpg" />
+    <meta name="twitter:image:alt" content="iLoveTools – 116 Free Online PDF, Image &amp; Productivity Tools" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
       rel="stylesheet"
       media="print"
       onload="this.media='all'"
     />
     <noscript>
       <link
-        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
         rel="stylesheet"
       />
     </noscript>
@@ -62,33 +72,58 @@
         } catch (e) {}
       })();
     </script>
-    <script type="application/ld+json">
+    <script id="ilovetools-static-ldjson" type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@graph": [
           {
+            "@type": "Organization",
+            "@id": "https://ilovetools.thardstudio.com/#organization",
+            "name": "Thard Studio",
+            "url": "https://thardstudio.com",
+            "sameAs": [
+              "https://thardstudio.com",
+              "https://ilovetools.thardstudio.com"
+            ],
+            "brand": {
+              "@type": "Brand",
+              "name": "iLoveTools",
+              "url": "https://ilovetools.thardstudio.com"
+            },
+            "contactPoint": {
+              "@type": "ContactPoint",
+              "contactType": "customer support",
+              "url": "https://ilovetools.thardstudio.com/contact",
+              "availableLanguage": ["en", "es", "hi", "bn", "fr", "pt", "ar", "de"]
+            }
+          },
+          {
             "@type": "WebSite",
+            "@id": "https://ilovetools.thardstudio.com/#website",
             "name": "iLoveTools",
             "url": "https://ilovetools.thardstudio.com",
+            "inLanguage": ["en", "es", "hi", "bn", "fr", "pt", "ar", "de"],
             "description": "Free online PDF, image, QR, URL, and productivity tools by Thard Studio.",
+            "publisher": { "@id": "https://ilovetools.thardstudio.com/#organization" },
             "potentialAction": {
               "@type": "SearchAction",
               "target": "https://ilovetools.thardstudio.com/all-tools?q={search_term_string}",
               "query-input": "required name=search_term_string"
-            },
-            "publisher": {
-              "@type": "Organization",
-              "name": "Thard Studio",
-              "url": "https://thardstudio.com"
             }
           },
           {
             "@type": "WebApplication",
+            "@id": "https://ilovetools.thardstudio.com/#webapp",
             "name": "iLoveTools",
             "url": "https://ilovetools.thardstudio.com",
             "applicationCategory": "UtilitiesApplication",
             "operatingSystem": "All",
+            "browserRequirements": "Requires a modern web browser with JavaScript enabled.",
+            "isAccessibleForFree": true,
+            "inLanguage": ["en", "es", "hi", "bn", "fr", "pt", "ar", "de"],
+            "image": "https://ilovetools.thardstudio.com/og-image.jpg",
             "description": "Free browser-based PDF, image, QR, URL, text, and developer utilities with no signup required.",
+            "provider": { "@id": "https://ilovetools.thardstudio.com/#organization" },
             "offers": {
               "@type": "Offer",
               "price": "0",

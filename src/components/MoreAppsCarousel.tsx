@@ -23,10 +23,10 @@ function isPlayStoreUrl(url: string): boolean {
   }
 }
 
-function GooglePlayBadge() {
+function GooglePlayBadge({ title }: { title: string }) {
   return (
     <span
-      title="Available on Google Play"
+      title={title}
       aria-label="Google Play"
       className="pointer-events-none absolute -bottom-1 -right-1 inline-flex h-5 w-5 items-center justify-center rounded-full border border-slate-700 bg-[#0F172A] shadow-sm"
     >
@@ -56,7 +56,7 @@ function isSafeIconUrl(url: string): boolean {
 }
 
 export function MoreAppsCarousel() {
-  const { moreAppsConfig } = useApp();
+  const { moreAppsConfig, tx } = useApp();
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const firstSetRef = useRef<HTMLDivElement | null>(null);
   const resumeTimerRef = useRef<number | null>(null);
@@ -188,21 +188,21 @@ export function MoreAppsCarousel() {
         href={app.linkUrl}
         target="_blank"
         rel="noopener noreferrer"
-        title={isPlayStore ? `${app.name} — Install on Google Play` : app.name}
+        title={isPlayStore ? tx('{name} — Install on Google Play', { name: app.name }) : app.name}
         className="group shrink-0 w-[86px] sm:w-[92px] flex flex-col items-center text-center focus:outline-none select-none"
       >
-        <span className="relative flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-2xl border border-slate-700/75 bg-[#131C2E] p-2 shadow-xs transition-all duration-200 group-hover:-translate-y-0.5 group-hover:border-blue-400/70 group-hover:bg-[#19243A] group-focus-visible:ring-2 group-focus-visible:ring-blue-500">
-          <span className="flex h-full w-full items-center justify-center rounded-xl bg-white p-1 overflow-hidden">
+        <span className="relative flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-2xl border border-slate-700/80 bg-[#131C2E] p-1.5 shadow-sm transition-all duration-200 group-hover:-translate-y-0.5 group-hover:border-blue-400/75 group-hover:bg-[#19243A] group-hover:shadow-md group-focus-visible:ring-2 group-focus-visible:ring-blue-500">
+          <span className="flex h-full w-full items-center justify-center rounded-[11px] overflow-hidden shadow-inner">
             <img
               src={app.iconUrl}
               alt={app.name}
               loading="lazy"
               decoding="async"
               draggable={false}
-              className="h-full w-full rounded-lg object-contain"
+              className="h-full w-full object-cover"
             />
           </span>
-          {isPlayStore && <GooglePlayBadge />}
+          {isPlayStore && <GooglePlayBadge title={tx('Available on Google Play')} />}
         </span>
         <span className="mt-2 w-full truncate text-xs font-medium text-slate-200 group-hover:text-white">
           {app.name}
@@ -212,16 +212,16 @@ export function MoreAppsCarousel() {
   };
 
   return (
-    <section className="pt-10" aria-label={moreAppsConfig.title || 'Our More Apps & Tools'}>
+    <section className="pt-10" aria-label={tx(moreAppsConfig.title || 'Our More Apps & Tools')}>
       {/* Header Row */}
       <div className="flex items-start sm:items-center justify-between gap-3 mb-3.5">
         <div className="flex flex-col sm:flex-row sm:items-baseline gap-y-0.5 gap-x-2.5 min-w-0">
           <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight text-[#111827] dark:text-white shrink-0">
-            {moreAppsConfig.title || 'Our More Apps & Tools'}
+            {tx(moreAppsConfig.title || 'Our More Apps & Tools')}
           </h2>
           {moreAppsConfig.subtitle && (
             <p className="text-xs sm:text-[13px] text-[#64748B] dark:text-slate-400 leading-snug">
-              {moreAppsConfig.subtitle}
+              {tx(moreAppsConfig.subtitle)}
             </p>
           )}
         </div>
@@ -231,7 +231,7 @@ export function MoreAppsCarousel() {
             type="button"
             disabled={!canScroll}
             onClick={() => scrollByDirection(-1)}
-            aria-label="Scroll apps left"
+            aria-label={tx('Scroll apps left')}
             className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 text-[#475569] dark:text-slate-300 hover:border-blue-400 hover:text-[var(--brand-accent,#2563EB)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <ChevronLeft className="w-4 h-4" />
@@ -240,7 +240,7 @@ export function MoreAppsCarousel() {
             type="button"
             disabled={!canScroll}
             onClick={() => scrollByDirection(1)}
-            aria-label="Scroll apps right"
+            aria-label={tx('Scroll apps right')}
             className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 text-[#475569] dark:text-slate-300 hover:border-blue-400 hover:text-[var(--brand-accent,#2563EB)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <ChevronRight className="w-4 h-4" />

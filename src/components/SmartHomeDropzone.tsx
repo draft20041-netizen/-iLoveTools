@@ -211,7 +211,7 @@ export function SmartHomeDropzone() {
                 {t('smartDrop.title')}
               </p>
               <p className="mt-0.5 text-xs text-[#64748B] dark:text-slate-400">
-                {t('smartDrop.subtitle')} · {t('smartDrop.privacy')}
+                {t('smartDrop.subtitle')} · {t('smartDrop.privacy')} · {t('retention.noticeShort')}
               </p>
             </div>
           </div>

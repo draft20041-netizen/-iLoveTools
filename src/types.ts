@@ -123,6 +123,10 @@ export interface SeoConfig {
   robotsTxt: string;
   sitemapToolPaths: string[];
   sitemapEntries?: Record<string, SitemapEntryMeta>;
+  sitemapAutoRegenerate?: boolean;
+  sitemapScheduleHours?: number;
+  sitemapLastGeneratedAt?: string;
+  sitemapLastTrigger?: 'startup' | 'scheduled' | 'manual' | 'auto-change';
 }
 
 export interface SeoAiQuickWin {

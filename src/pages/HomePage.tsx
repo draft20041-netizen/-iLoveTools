@@ -66,6 +66,7 @@ export function HomePage() {
     seoConfig,
     language,
     t,
+    tx,
     favoriteToolIds,
     recentToolIds,
     clearRecentTools,
@@ -204,21 +205,24 @@ export function HomePage() {
           <div className="mt-3.5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-xs text-[#64748B] dark:text-slate-400">
             <span>{t('hero.popularLabel')}</span>
             {[
-              ['Merge PDF', '/pdf/merge-pdf'],
-              ['Compress PDF', '/pdf/compress-pdf'],
-              ['PDF to JPG', '/pdf/pdf-to-jpg'],
-              ['HEIC to JPG', '/image/heic-to-jpg'],
-              ['Image Compressor', '/image/image-compressor'],
-            ].map(([label, path]) => (
-              <button
-                key={path}
-                type="button"
-                onClick={() => navigate(path)}
-                className="font-medium text-[#334155] dark:text-slate-300 hover:text-[var(--brand-accent,#2563EB)] underline-offset-4 hover:underline"
-              >
-                {label}
-              </button>
-            ))}
+              ['merge-pdf', 'Merge PDF', '/pdf/merge-pdf'],
+              ['compress-pdf', 'Compress PDF', '/pdf/compress-pdf'],
+              ['pdf-to-jpg', 'PDF to JPG', '/pdf/pdf-to-jpg'],
+              ['heic-to-jpg', 'HEIC to JPG', '/image/heic-to-jpg'],
+              ['image-compressor', 'Image Compressor', '/image/image-compressor'],
+            ].map(([id, fallback, path]) => {
+              const found = enabledTools.find((item) => item.id === id);
+              return (
+                <button
+                  key={path}
+                  type="button"
+                  onClick={() => navigate(path)}
+                  className="font-medium text-[#334155] dark:text-slate-300 hover:text-[var(--brand-accent,#2563EB)] underline-offset-4 hover:underline"
+                >
+                  {found ? found.name : fallback}
+                </button>
+              );
+            })}
           </div>
         </div>
       </section>
@@ -280,7 +284,7 @@ export function HomePage() {
                           {isFav && <Star className="w-3 h-3 shrink-0 text-amber-500 fill-current" />}
                         </div>
                         <span className="block truncate text-[11px] text-[#64748B] dark:text-slate-400">
-                          {isFav ? 'Pinned' : 'Recent'}
+                          {isFav ? tx('Pinned') : tx('Recent')}
                         </span>
                       </div>
                     </a>
@@ -424,7 +428,7 @@ export function HomePage() {
               {t('home.whyTitle')} {siteConfig.brandName}?
             </h2>
             <p className="mt-1.5 text-sm sm:text-base text-[#64748B] dark:text-slate-400">
-              Built by {siteConfig.parentBrand} to keep everyday digital tasks fast, open, and private.
+              {tx('Built by {brand} to keep everyday digital tasks fast, open, and private.', { brand: siteConfig.parentBrand })}
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -440,8 +444,8 @@ export function HomePage() {
                   <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-[var(--brand-accent,#2563EB)] dark:bg-blue-950/60 dark:text-blue-400">
                     <Icon className="w-5 h-5" />
                   </span>
-                  <h3 className="mt-3 font-display text-base font-semibold text-[#111827] dark:text-white">{item.title}</h3>
-                  <p className="mt-1 text-sm text-[#64748B] dark:text-slate-400 leading-relaxed">{item.desc}</p>
+                  <h3 className="mt-3 font-display text-base font-semibold text-[#111827] dark:text-white">{tx(item.title)}</h3>
+                  <p className="mt-1 text-sm text-[#64748B] dark:text-slate-400 leading-relaxed">{tx(item.desc)}</p>
                 </div>
               );
             })}
@@ -469,8 +473,8 @@ export function HomePage() {
                       </span>
                       <span className="font-mono text-xs font-semibold text-[#64748B] dark:text-slate-400">{step.num}</span>
                     </div>
-                    <h3 className="mt-3 font-display text-lg font-semibold text-[#111827] dark:text-white">{step.title}</h3>
-                    <p className="mt-1 text-sm text-[#64748B] dark:text-slate-400 leading-relaxed">{step.desc}</p>
+                    <h3 className="mt-3 font-display text-lg font-semibold text-[#111827] dark:text-white">{tx(step.title)}</h3>
+                    <p className="mt-1 text-sm text-[#64748B] dark:text-slate-400 leading-relaxed">{tx(step.desc)}</p>
                   </div>
                 );
               })}
@@ -494,12 +498,12 @@ export function HomePage() {
                     className="flex w-full items-center justify-between gap-4 px-5 py-3.5 text-left text-sm sm:text-base font-semibold text-[#111827] dark:text-white hover:bg-[#F8FAFC] dark:hover:bg-slate-800/50 transition-colors"
                     aria-expanded={isOpen}
                   >
-                    <span>{item.q}</span>
+                    <span>{tx(item.q)}</span>
                     <ChevronDown className={`w-4 h-4 shrink-0 text-[#64748B] transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                   </button>
                   {isOpen && (
                     <div className="px-5 pb-4 text-sm text-[#64748B] dark:text-slate-400 leading-relaxed">
-                      {item.a}
+                      {tx(item.a)}
                     </div>
                   )}
                 </div>
@@ -516,7 +520,10 @@ export function HomePage() {
                 {t('home.aboutTitle')} {siteConfig.brandName}
               </h2>
               <p className="mt-2 text-sm text-[#64748B] dark:text-slate-400 leading-relaxed">
-                {siteConfig.brandName} is a free online utility platform built by {siteConfig.parentBrand} to keep essential PDF, image, QR, URL, text, and developer tools fast, open, and local-first—without mandatory signups or subscriptions.
+                {tx(
+                  '{brand} is a free online utility platform built by {parent} to keep essential PDF, image, QR, URL, text, and developer tools fast, open, and local-first—without mandatory signups or subscriptions.',
+                  { brand: siteConfig.brandName, parent: siteConfig.parentBrand }
+                )}
               </p>
             </div>
             <button
@@ -534,7 +541,9 @@ export function HomePage() {
                 {t('home.contactTitle')}
               </h2>
               <p className="mt-2 text-sm text-[#64748B] dark:text-slate-400 leading-relaxed">
-                Have feedback, spotted an issue, or want to request a new free tool? Reach out to our team directly and we will be glad to help.
+                {tx(
+                  'Have feedback, spotted an issue, or want to request a new free tool? Reach out to our team directly and we will be glad to help.'
+                )}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">

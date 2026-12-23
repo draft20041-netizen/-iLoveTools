@@ -4,7 +4,12 @@ import { SUPPORTED_LANGUAGES } from '../i18n/translations';
 import { Logo } from './Logo';
 
 export function Footer() {
-  const { navigate, siteConfig, language, setLanguage, t } = useApp();
+  const { navigate, siteConfig, language, setLanguage, t, tx, enabledTools } = useApp();
+
+  const toolLabel = (id: string, fallback: string) => {
+    const found = enabledTools.find((item) => item.id === id);
+    return found ? found.name : tx(fallback);
+  };
 
   const handleNav = (e: React.MouseEvent, path: string) => {
     e.preventDefault();
@@ -28,11 +33,11 @@ export function Footer() {
             <h3 className="text-sm font-semibold text-[#111827] dark:text-white mb-3">{t('footer.pdfCol')}</h3>
             <ul className="space-y-2 text-sm text-[#64748B] dark:text-slate-400">
               {[
-                ['Merge PDF', '/pdf/merge-pdf'],
-                ['Split PDF', '/pdf/split-pdf'],
-                ['Compress PDF', '/pdf/compress-pdf'],
-                ['PDF to Image', '/pdf-to-image'],
-                ['Image to PDF', '/image-to-pdf'],
+                [toolLabel('merge-pdf', 'Merge PDF'), '/pdf/merge-pdf'],
+                [toolLabel('split-pdf', 'Split PDF'), '/pdf/split-pdf'],
+                [toolLabel('compress-pdf', 'Compress PDF'), '/pdf/compress-pdf'],
+                [tx('PDF to Image'), '/pdf-to-image'],
+                [tx('Image to PDF'), '/image-to-pdf'],
                 [t('nav.viewAllPdf'), '/pdf-tools'],
               ].map(([label, path]) => (
                 <li key={path}>
@@ -48,11 +53,11 @@ export function Footer() {
             <h3 className="text-sm font-semibold text-[#111827] dark:text-white mb-3">{t('footer.imageCol')}</h3>
             <ul className="space-y-2 text-sm text-[#64748B] dark:text-slate-400">
               {[
-                ['Image Compressor', '/image/image-compressor'],
-                ['Image Resizer', '/image/image-resizer'],
-                ['HEIC to JPG', '/image/heic-to-jpg'],
-                ['Image Filters', '/image/image-filters'],
-                ['Background Remover', '/image/background-remover'],
+                [toolLabel('image-compressor', 'Image Compressor'), '/image/image-compressor'],
+                [toolLabel('image-resizer', 'Image Resizer'), '/image/image-resizer'],
+                [toolLabel('heic-to-jpg', 'HEIC to JPG'), '/image/heic-to-jpg'],
+                [tx('Image Filters'), '/image/image-filters'],
+                [toolLabel('background-remover', 'Background Remover'), '/image/background-remover'],
                 [t('nav.viewAllImage'), '/image-tools'],
               ].map(([label, path]) => (
                 <li key={path}>
@@ -68,12 +73,13 @@ export function Footer() {
             <h3 className="text-sm font-semibold text-[#111827] dark:text-white mb-3">{t('footer.resourcesCol')}</h3>
             <ul className="space-y-2 text-sm text-[#64748B] dark:text-slate-400">
               {[
-                ['Public Tools Directory', '/directory'],
-                ['Learning Guides', '/guides'],
-                ['QR Code Generator', '/qr-code-generator'],
-                ['URL Shortener', '/url-shortener'],
-                ['JSON Formatter', '/text/json-formatter'],
-                ['Password Generator', '/dev/password-generator'],
+                [tx('Public Tools Directory'), '/directory'],
+                [tx('Learning Guides'), '/guides'],
+                [tx('Sitemap'), '/sitemap'],
+                [toolLabel('qr-code-generator', 'QR Code Generator'), '/qr-code-generator'],
+                [toolLabel('url-shortener', 'URL Shortener'), '/url-shortener'],
+                [toolLabel('json-formatter', 'JSON Formatter'), '/text/json-formatter'],
+                [toolLabel('password-generator', 'Password Generator'), '/dev/password-generator'],
               ].map(([label, path]) => (
                 <li key={path}>
                   <a href={path} onClick={(e) => handleNav(e, path)} className="hover:text-[#111827] dark:hover:text-white transition-colors">
@@ -105,7 +111,10 @@ export function Footer() {
         </div>
 
         <div className="mt-8 pt-5 border-t border-[#E2E8F0] dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#64748B] dark:text-slate-400">
-          <p>{siteConfig.footerCopyright}</p>
+          <div className="space-y-1">
+            <p>{siteConfig.footerCopyright}</p>
+            <p className="text-[11px] text-[#64748B] dark:text-slate-400">{t('retention.noticeShort')}</p>
+          </div>
           <div className="flex flex-wrap items-center gap-4">
             <label className="inline-flex items-center gap-1.5">
               <Globe className="w-3.5 h-3.5 text-[#64748B]" />
@@ -128,7 +137,7 @@ export function Footer() {
               rel="noreferrer"
               className="hover:text-[#111827] dark:hover:text-white transition-colors"
             >
-              A {siteConfig.parentBrand} product
+              {tx('A {brand} product', { brand: siteConfig.parentBrand })}
             </a>
           </div>
         </div>

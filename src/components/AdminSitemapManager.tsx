@@ -1,12 +1,18 @@
 import { useMemo, useState } from 'react';
 import {
   CalendarClock,
+  Check,
   CheckCircle2,
+  Code2,
+  Copy,
+  Download,
   ExternalLink,
   RefreshCw,
   RotateCcw,
   Save,
   Search,
+  Sparkles,
+  X,
 } from 'lucide-react';
 import {
   buildDefaultSitemapEntries,
@@ -33,7 +39,13 @@ interface AdminSitemapManagerProps {
   onSyncSitemap: (opts?: {
     touchLastmod?: boolean;
     resetDefaults?: boolean;
+    autoRegenerate?: boolean;
+    scheduleHours?: number;
   }) => Promise<void>;
+  onChangeSchedule?: (patch: {
+    sitemapAutoRegenerate?: boolean;
+    sitemapScheduleHours?: number;
+  }) => void;
 }
 
 type TypeFilter = 'all' | 'landing' | 'tool' | 'guide' | 'page';
@@ -59,10 +71,82 @@ export function AdminSitemapManager({
   onChangeEntries,
   onSaveSeo,
   onSyncSitemap,
+  onChangeSchedule,
 }: AdminSitemapManagerProps) {
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [bulkPriority, setBulkPriority] = useState('0.85');
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewFile, setPreviewFile] = useState<string>('sitemap.xml');
+  const [previewXml, setPreviewXml] = useState('');
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [copiedXml, setCopiedXml] = useState(false);
+
+  const autoRegenerate = seoDraft.sitemapAutoRegenerate !== false;
+  const scheduleHours =
+    seoDraft.sitemapScheduleHours === 1 ||
+    seoDraft.sitemapScheduleHours === 6 ||
+    seoDraft.sitemapScheduleHours === 12 ||
+    seoDraft.sitemapScheduleHours === 24
+      ? seoDraft.sitemapScheduleHours
+      : 6;
+
+  const PUBLIC_SITEMAP_ENDPOINTS = [
+    { label: 'sitemap.xml', href: '/sitemap.xml', xml: true },
+    { label: 'sitemap-index.xml', href: '/sitemap-index.xml', xml: true },
+    { label: 'sitemap-pages.xml', href: '/sitemap-pages.xml', xml: true },
+    { label: 'sitemap-tools.xml', href: '/sitemap-tools.xml', xml: true },
+    { label: 'sitemap-guides.xml', href: '/sitemap-guides.xml', xml: true },
+    { label: '/sitemap (HTML)', href: '/sitemap', xml: false },
+  ];
+
+  const loadPreview = async (file: string) => {
+    setPreviewFile(file);
+    setPreviewOpen(true);
+    setPreviewLoading(true);
+    try {
+      const resp = await fetch(`/${file}`);
+      const text = await resp.text();
+      setPreviewXml(text);
+    } catch {
+      setPreviewXml('<!-- Unable to load XML preview -->');
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const handleDownloadXml = async (file = 'sitemap.xml') => {
+    try {
+      const resp = await fetch(`/${file}`);
+      const text = await resp.text();
+      const blob = new Blob([text], { type: 'application/xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = file;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore download error
+    }
+  };
+
+  const handleCopyXml = async () => {
+    if (!previewXml) return;
+    try {
+      await navigator.clipboard.writeText(previewXml);
+      setCopiedXml(true);
+      window.setTimeout(() => setCopiedXml(false), 1800);
+    } catch {
+      // ignore clipboard permission errors
+    }
+  };
+
+  const lastGenLabel = seoDraft.sitemapLastGeneratedAt
+    ? new Date(seoDraft.sitemapLastGeneratedAt).toLocaleString()
+    : 'Generated on startup';
 
   const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
@@ -169,15 +253,152 @@ export function AdminSitemapManager({
           </p>
         </div>
 
-        <a
-          href="/sitemap.xml"
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] dark:border-slate-700 px-3 py-1.5 text-xs font-semibold text-[var(--brand-accent,#2563EB)] hover:bg-slate-50 dark:hover:bg-slate-800"
-        >
-          View live /sitemap.xml <ExternalLink className="w-3.5 h-3.5" />
-        </a>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() =>
+              onSyncSitemap({
+                touchLastmod: false,
+                autoRegenerate,
+                scheduleHours,
+              })
+            }
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--brand-accent,#2563EB)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-50"
+          >
+            <Sparkles className="w-3.5 h-3.5" /> Generate Now
+          </button>
+          <button
+            type="button"
+            onClick={() => loadPreview(previewFile)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] dark:border-slate-700 px-3 py-1.5 text-xs font-semibold text-[#334155] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+          >
+            <Code2 className="w-3.5 h-3.5" /> Preview XML
+          </button>
+          <button
+            type="button"
+            onClick={() => handleDownloadXml('sitemap.xml')}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] dark:border-slate-700 px-3 py-1.5 text-xs font-semibold text-[#334155] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+          >
+            <Download className="w-3.5 h-3.5" /> Download XML
+          </button>
+          <a
+            href="/sitemap.xml"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] dark:border-slate-700 px-3 py-1.5 text-xs font-semibold text-[var(--brand-accent,#2563EB)] hover:bg-slate-50 dark:hover:bg-slate-800"
+          >
+            Live /sitemap.xml <ExternalLink className="w-3.5 h-3.5" />
+          </a>
+        </div>
       </div>
+
+      {/* Automation Schedule & Public Endpoints */}
+      <div className="rounded-xl border border-[#E5E7EB] dark:border-slate-800 bg-[#F9FAFB] dark:bg-slate-950 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-4 text-xs">
+            <label className="inline-flex items-center gap-2 font-semibold text-[#111827] dark:text-white cursor-pointer">
+              <input
+                type="checkbox"
+                checked={autoRegenerate}
+                onChange={(e) =>
+                  onChangeSchedule?.({ sitemapAutoRegenerate: e.target.checked })
+                }
+                className="accent-blue-600"
+              />
+              Auto-regenerate sitemaps
+            </label>
+            <label className="inline-flex items-center gap-1.5 text-[#475569] dark:text-slate-300">
+              <span>Interval:</span>
+              <select
+                aria-label="Sitemap regeneration interval"
+                value={scheduleHours}
+                disabled={!autoRegenerate}
+                onChange={(e) =>
+                  onChangeSchedule?.({ sitemapScheduleHours: Number(e.target.value) })
+                }
+                className="rounded-md border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-medium disabled:opacity-50"
+              >
+                <option value={1}>Every 1 hour</option>
+                <option value={6}>Every 6 hours</option>
+                <option value={12}>Every 12 hours</option>
+                <option value={24}>Daily (24 hours)</option>
+              </select>
+            </label>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#64748B] dark:text-slate-400">
+            <span>Last generated: <strong className="text-[#111827] dark:text-slate-200">{lastGenLabel}</strong></span>
+            {seoDraft.sitemapLastTrigger && (
+              <span className="rounded border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 px-1.5 py-0.5 font-mono uppercase text-[10px]">
+                {seoDraft.sitemapLastTrigger}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <span className="text-[11px] font-semibold text-[#64748B] dark:text-slate-400 mr-1">
+            Public endpoints:
+          </span>
+          {PUBLIC_SITEMAP_ENDPOINTS.map((ep) => (
+            <a
+              key={ep.href}
+              href={ep.href}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-[11px] font-mono text-[#334155] dark:text-slate-200 hover:border-blue-400 hover:text-[var(--brand-accent,#2563EB)]"
+            >
+              {ep.label}
+              <ExternalLink className="w-2.5 h-2.5 opacity-60" />
+            </a>
+          ))}
+        </div>
+      </div>
+
+      {/* Expandable XML Preview */}
+      {previewOpen && (
+        <div className="rounded-xl border border-[#E2E8F0] dark:border-slate-700 bg-[#0F172A] text-slate-100 overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-3.5 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {PUBLIC_SITEMAP_ENDPOINTS.filter((ep) => ep.xml).map((ep) => (
+                <button
+                  key={ep.label}
+                  type="button"
+                  onClick={() => loadPreview(ep.label)}
+                  className={`rounded px-2 py-1 font-mono text-[11px] ${
+                    previewFile === ep.label
+                      ? 'bg-blue-600 text-white'
+                      : 'text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  {ep.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleCopyXml}
+                className="inline-flex items-center gap-1 rounded bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700"
+              >
+                {copiedXml ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                {copiedXml ? 'Copied' : 'Copy XML'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreviewOpen(false)}
+                aria-label="Close XML preview"
+                className="inline-flex h-6 w-6 items-center justify-center rounded text-slate-400 hover:bg-slate-800 hover:text-white"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+          <pre className="max-h-72 overflow-auto p-3.5 font-mono text-[11px] leading-relaxed text-emerald-200">
+            {previewLoading ? 'Loading XML...' : previewXml}
+          </pre>
+        </div>
+      )}
 
       {/* Summary Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">

@@ -7,10 +7,11 @@ import { useApp } from '../context/AppContext';
 import { GUIDES_CATALOG } from '../data/guides';
 import { getToolFormats, SEO_LANDING_PAGES } from '../data/seoRegistry';
 import { CATEGORY_META } from '../data/tools';
+import { localizeCategoryMeta } from '../i18n/translations';
 import type { ToolCategory } from '../types';
 
 export function LandingCategoryPage({ path }: { path: '/image-to-pdf' | '/pdf-to-image' }) {
-  const { enabledTools, navigate, seoConfig, siteConfig } = useApp();
+  const { enabledTools, navigate, seoConfig, siteConfig, tx } = useApp();
   const config = SEO_LANDING_PAGES[path];
   const baseUrl = (seoConfig.canonicalBaseUrl || siteConfig.siteUrl).replace(/\/+$/, '');
 
@@ -55,9 +56,9 @@ export function LandingCategoryPage({ path }: { path: '/image-to-pdf' | '/pdf-to
         structuredData={structuredData}
       />
 
-      <nav aria-label="Breadcrumb" className="mb-4 flex items-center gap-1.5 text-xs text-[#64748B] dark:text-slate-400">
+      <nav aria-label={tx('Breadcrumb')} className="mb-4 flex items-center gap-1.5 text-xs text-[#64748B] dark:text-slate-400">
         <a href="/" onClick={(e) => { e.preventDefault(); navigate('/'); }} className="hover:text-[#111827] dark:hover:text-white">
-          Home
+          {tx('Home')}
         </a>
         <ChevronRight className="w-3.5 h-3.5" />
         <span className="font-medium text-[#111827] dark:text-slate-200">{config.h1}</span>
@@ -73,7 +74,7 @@ export function LandingCategoryPage({ path }: { path: '/image-to-pdf' | '/pdf-to
       <AdUnit slotId="home_banner" className="my-5" />
 
       <section className="mt-6">
-        <h2 className="font-display text-xl font-bold text-[#111827] dark:text-white">Recommended tools</h2>
+        <h2 className="font-display text-xl font-bold text-[#111827] dark:text-white">{tx('Recommended tools')}</h2>
         <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
           {featuredTools.map((tool) => (
             <ToolCard key={tool.id} tool={tool} />
@@ -83,7 +84,7 @@ export function LandingCategoryPage({ path }: { path: '/image-to-pdf' | '/pdf-to
 
       <section className="mt-8 grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div className="rounded-2xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-          <h2 className="font-display text-lg font-bold text-[#111827] dark:text-white">Key capabilities</h2>
+          <h2 className="font-display text-lg font-bold text-[#111827] dark:text-white">{tx('Key capabilities')}</h2>
           <ul className="mt-3 space-y-2 text-sm text-[#475569] dark:text-slate-300">
             {config.highlights.map((item, i) => (
               <li key={i} className="flex items-start gap-2.5">
@@ -95,7 +96,7 @@ export function LandingCategoryPage({ path }: { path: '/image-to-pdf' | '/pdf-to
         </div>
 
         <div className="rounded-2xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-          <h2 className="font-display text-lg font-bold text-[#111827] dark:text-white">Frequently asked questions</h2>
+          <h2 className="font-display text-lg font-bold text-[#111827] dark:text-white">{tx('Frequently asked questions')}</h2>
           <div className="mt-3 space-y-3.5">
             {config.faqs.map((faq, i) => (
               <div key={i}>
@@ -127,7 +128,7 @@ export function LandingCategoryPage({ path }: { path: '/image-to-pdf' | '/pdf-to
 }
 
 export function DirectoryPage() {
-  const { enabledTools, navigate, seoConfig, siteConfig } = useApp();
+  const { enabledTools, navigate, seoConfig, siteConfig, language, tx } = useApp();
   const [query, setQuery] = useState('');
   const [catFilter, setCatFilter] = useState<ToolCategory | 'all'>('all');
   const baseUrl = (seoConfig.canonicalBaseUrl || siteConfig.siteUrl).replace(/\/+$/, '');
@@ -175,10 +176,13 @@ export function DirectoryPage() {
 
       <header className="max-w-3xl">
         <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#111827] dark:text-white">
-          Public Tools Directory
+          {tx('Public Tools Directory')}
         </h1>
         <p className="mt-2.5 text-base text-[#475569] dark:text-slate-300 leading-relaxed">
-          Complete open-access index of {enabledTools.filter((t) => !t.comingSoon).length} live utilities with supported input/output formats and browser privacy execution details.
+          {tx(
+            'Complete open-access index of {count} live utilities with supported input/output formats and browser privacy execution details.',
+            { count: enabledTools.filter((t) => !t.comingSoon).length }
+          )}
         </p>
         <div className="mt-4 flex flex-wrap gap-2 text-xs">
           <a href="/llms.txt" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 font-mono hover:border-blue-500">
@@ -200,7 +204,7 @@ export function DirectoryPage() {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter directory by tool name, format, or keyword..."
+            placeholder={tx('Filter directory by tool name, format, or keyword...')}
             className="w-full rounded-xl border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 pl-9 pr-3 py-2 text-sm"
           />
         </div>
@@ -210,7 +214,7 @@ export function DirectoryPage() {
             onClick={() => setCatFilter('all')}
             className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${catFilter === 'all' ? 'bg-[#111827] text-white dark:bg-white dark:text-[#111827]' : 'border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900'}`}
           >
-            All
+            {tx('All')}
           </button>
           {(Object.keys(CATEGORY_META) as ToolCategory[]).map((key) => (
             <button
@@ -219,7 +223,7 @@ export function DirectoryPage() {
               onClick={() => setCatFilter(key)}
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${catFilter === key ? 'bg-[#111827] text-white dark:bg-white dark:text-[#111827]' : 'border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900'}`}
             >
-              {CATEGORY_META[key].shortName}
+              {localizeCategoryMeta(key, language, CATEGORY_META[key]).shortName}
             </button>
           ))}
         </div>
@@ -229,11 +233,11 @@ export function DirectoryPage() {
         <table className="w-full text-left border-collapse text-sm">
           <thead>
             <tr className="border-b border-[#E2E8F0] dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-950/60 text-xs text-[#64748B] dark:text-slate-400">
-              <th className="py-3 px-4 font-semibold">Tool</th>
-              <th className="py-3 px-4 font-semibold">Category</th>
-              <th className="py-3 px-4 font-semibold">Input Formats</th>
-              <th className="py-3 px-4 font-semibold">Output Formats</th>
-              <th className="py-3 px-4 font-semibold">Processing</th>
+              <th className="py-3 px-4 font-semibold">{tx('Tool')}</th>
+              <th className="py-3 px-4 font-semibold">{tx('Category')}</th>
+              <th className="py-3 px-4 font-semibold">{tx('Input Formats')}</th>
+              <th className="py-3 px-4 font-semibold">{tx('Output Formats')}</th>
+              <th className="py-3 px-4 font-semibold">{tx('Processing')}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#E2E8F0] dark:divide-slate-800">
@@ -255,7 +259,7 @@ export function DirectoryPage() {
                     <p className="mt-0.5 text-xs text-[#64748B] dark:text-slate-400 max-w-md">{tool.shortDescription}</p>
                   </td>
                   <td className="py-3 px-4 align-top text-xs text-[#334155] dark:text-slate-300 whitespace-nowrap">
-                    {CATEGORY_META[tool.category].shortName}
+                    {localizeCategoryMeta(tool.category, language, CATEGORY_META[tool.category]).shortName}
                   </td>
                   <td className="py-3 px-4 align-top text-xs text-[#475569] dark:text-slate-300">
                     {fm.inputFormats.join(', ')}
@@ -277,7 +281,7 @@ export function DirectoryPage() {
 }
 
 export function GuidesListPage() {
-  const { navigate, seoConfig, siteConfig } = useApp();
+  const { navigate, seoConfig, siteConfig, tx } = useApp();
   const baseUrl = (seoConfig.canonicalBaseUrl || siteConfig.siteUrl).replace(/\/+$/, '');
 
   return (
@@ -304,13 +308,13 @@ export function GuidesListPage() {
 
       <header className="max-w-3xl">
         <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--brand-accent,#2563EB)]">
-          <BookOpen className="w-4 h-4" /> Learning Center
+          <BookOpen className="w-4 h-4" /> {tx('Learning Center')}
         </div>
         <h1 className="mt-2 font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#111827] dark:text-white">
-          Practical Guides &amp; Workflows
+          {tx('Practical Guides & Workflows')}
         </h1>
         <p className="mt-2.5 text-base text-[#475569] dark:text-slate-300 leading-relaxed">
-          Clear, step-by-step reference guides for PDF compression, 300 DPI passport sizing, image optimization, and client-side privacy.
+          {tx('Clear, step-by-step reference guides for PDF compression, 300 DPI passport sizing, image optimization, and client-side privacy.')}
         </p>
       </header>
 
@@ -324,9 +328,9 @@ export function GuidesListPage() {
               <div className="flex items-center gap-3 text-xs text-[#64748B] dark:text-slate-400">
                 <span className="font-semibold text-[var(--brand-accent,#2563EB)]">{guide.category}</span>
                 <span>·</span>
-                <span>{guide.readMinutes} min read</span>
+                <span>{tx('{min} min read', { min: guide.readMinutes })}</span>
                 <span>·</span>
-                <span>Updated {guide.updatedAt}</span>
+                <span>{tx('Updated {date}', { date: guide.updatedAt })}</span>
               </div>
               <h2 className="mt-2 font-display text-xl font-bold text-[#111827] dark:text-white">
                 <a
@@ -351,7 +355,7 @@ export function GuidesListPage() {
                 }}
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--brand-accent,#2563EB)] hover:underline"
               >
-                Read guide <ArrowRight className="w-3.5 h-3.5" />
+                {tx('Read guide')} <ArrowRight className="w-3.5 h-3.5" />
               </a>
             </div>
           </article>
@@ -362,7 +366,7 @@ export function GuidesListPage() {
 }
 
 export function GuideDetailPage({ slug }: { slug: string }) {
-  const { enabledTools, navigate, seoConfig, siteConfig } = useApp();
+  const { enabledTools, navigate, seoConfig, siteConfig, tx } = useApp();
   const guide = GUIDES_CATALOG.find((g) => g.slug === slug);
   const baseUrl = (seoConfig.canonicalBaseUrl || siteConfig.siteUrl).replace(/\/+$/, '');
 
@@ -370,9 +374,9 @@ export function GuideDetailPage({ slug }: { slug: string }) {
     return (
       <div className="mx-auto max-w-lg px-4 py-12 text-center">
         <SeoHead title="Guide Not Found" description="Requested guide could not be found." canonicalPath={`/guides/${slug}`} noIndex />
-        <h1 className="font-display text-2xl font-bold text-[#111827] dark:text-white">Guide not found</h1>
+        <h1 className="font-display text-2xl font-bold text-[#111827] dark:text-white">{tx('Guide not found')}</h1>
         <button type="button" onClick={() => navigate('/guides')} className="mt-4 rounded-lg bg-[var(--brand-accent,#2563EB)] px-4 py-2 text-sm font-semibold text-white">
-          Browse all guides
+          {tx('Browse all guides')}
         </button>
       </div>
     );
@@ -424,10 +428,10 @@ export function GuideDetailPage({ slug }: { slug: string }) {
         structuredData={structuredData}
       />
 
-      <nav aria-label="Breadcrumb" className="mb-4 flex items-center gap-1.5 text-xs text-[#64748B] dark:text-slate-400">
-        <a href="/" onClick={(e) => { e.preventDefault(); navigate('/'); }} className="hover:text-[#111827] dark:hover:text-white">Home</a>
+      <nav aria-label={tx('Breadcrumb')} className="mb-4 flex items-center gap-1.5 text-xs text-[#64748B] dark:text-slate-400">
+        <a href="/" onClick={(e) => { e.preventDefault(); navigate('/'); }} className="hover:text-[#111827] dark:hover:text-white">{tx('Home')}</a>
         <ChevronRight className="w-3.5 h-3.5" />
-        <a href="/guides" onClick={(e) => { e.preventDefault(); navigate('/guides'); }} className="hover:text-[#111827] dark:hover:text-white">Guides</a>
+        <a href="/guides" onClick={(e) => { e.preventDefault(); navigate('/guides'); }} className="hover:text-[#111827] dark:hover:text-white">{tx('Guides')}</a>
         <ChevronRight className="w-3.5 h-3.5" />
         <span className="truncate font-medium text-[#111827] dark:text-slate-200">{guide.title}</span>
       </nav>
@@ -436,11 +440,11 @@ export function GuideDetailPage({ slug }: { slug: string }) {
         <div className="flex flex-wrap items-center gap-3 text-xs text-[#64748B] dark:text-slate-400">
           <span className="font-semibold text-[var(--brand-accent,#2563EB)]">{guide.category}</span>
           <span>·</span>
-          <span>Published {guide.publishedAt}</span>
+          <span>{tx('Published {date}', { date: guide.publishedAt })}</span>
           <span>·</span>
-          <span>Updated {guide.updatedAt}</span>
+          <span>{tx('Updated {date}', { date: guide.updatedAt })}</span>
           <span>·</span>
-          <span>{guide.readMinutes} min read</span>
+          <span>{tx('{min} min read', { min: guide.readMinutes })}</span>
         </div>
         <h1 className="mt-2.5 font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#111827] dark:text-white">
           {guide.title}
@@ -473,7 +477,7 @@ export function GuideDetailPage({ slug }: { slug: string }) {
 
       {guide.faqs.length > 0 && (
         <section className="mt-7 rounded-2xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-          <h2 className="font-display text-xl font-bold text-[#111827] dark:text-white">Frequently asked questions</h2>
+          <h2 className="font-display text-xl font-bold text-[#111827] dark:text-white">{tx('Frequently asked questions')}</h2>
           <div className="mt-3 space-y-3.5">
             {guide.faqs.map((faq, idx) => (
               <div key={idx}>
@@ -487,7 +491,7 @@ export function GuideDetailPage({ slug }: { slug: string }) {
 
       {relatedTools.length > 0 && (
         <section className="mt-7">
-          <h2 className="font-display text-xl font-bold text-[#111827] dark:text-white">Try these tools now</h2>
+          <h2 className="font-display text-xl font-bold text-[#111827] dark:text-white">{tx('Try these tools now')}</h2>
           <div className="mt-3.5 grid grid-cols-1 sm:grid-cols-2 gap-4">
             {relatedTools.map((tool) => (
               <ToolCard key={tool.id} tool={tool} />
@@ -498,3 +502,156 @@ export function GuideDetailPage({ slug }: { slug: string }) {
     </article>
   );
 }
+
+export function HtmlSitemapPage() {
+  const { enabledTools, navigate, language, tx } = useApp();
+  const liveTools = useMemo(
+    () => enabledTools.filter((t) => !t.comingSoon),
+    [enabledTools]
+  );
+
+  const categories = Object.keys(CATEGORY_META) as ToolCategory[];
+
+  const xmlEndpoints = [
+    { label: 'Full Sitemap (XML)', href: '/sitemap.xml' },
+    { label: 'Sitemap Index (XML)', href: '/sitemap-index.xml' },
+    { label: 'Pages & Hubs (XML)', href: '/sitemap-pages.xml' },
+    { label: 'All Tools (XML)', href: '/sitemap-tools.xml' },
+    { label: 'Guides (XML)', href: '/sitemap-guides.xml' },
+    { label: 'robots.txt', href: '/robots.txt' },
+    { label: 'llms.txt', href: '/llms.txt' },
+  ];
+
+  const mainLinks = [
+    { label: 'Homepage', path: '/' },
+    { label: 'All Tools', path: '/all-tools' },
+    { label: 'Public Tools Directory', path: '/directory' },
+    { label: 'Image to PDF Hub', path: '/image-to-pdf' },
+    { label: 'PDF to Image Hub', path: '/pdf-to-image' },
+    { label: 'Learning Guides', path: '/guides' },
+    { label: 'About Us', path: '/about' },
+    { label: 'Contact', path: '/contact' },
+    { label: 'Privacy Policy', path: '/privacy-policy' },
+    { label: 'Terms of Service', path: '/terms-of-service' },
+    { label: 'Cookie Policy', path: '/cookie-policy' },
+  ];
+
+  const handleNav = (e: React.MouseEvent, path: string) => {
+    e.preventDefault();
+    navigate(path);
+  };
+
+  return (
+    <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8">
+      <SeoHead
+        title="HTML Sitemap – All Pages, Tools & Guides"
+        description="Complete structured sitemap of all free tools, category hubs, practical guides, legal pages, and automated XML sitemaps on iLoveTools."
+        canonicalPath="/sitemap"
+      />
+
+      <header className="max-w-3xl">
+        <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#111827] dark:text-white">
+          {tx('HTML Sitemap')}
+        </h1>
+        <p className="mt-2 text-base text-[#475569] dark:text-slate-300 leading-relaxed">
+          {tx('Browse every public page, tool, and guide indexed automatically by our sitemap generator.')}
+        </p>
+        <div className="mt-4 flex flex-wrap gap-2 text-xs">
+          {xmlEndpoints.map((ep) => (
+            <a
+              key={ep.href}
+              href={ep.href}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 font-mono text-[#334155] dark:text-slate-200 hover:border-blue-500 hover:text-[var(--brand-accent,#2563EB)]"
+            >
+              <FileCode2 className="w-3.5 h-3.5 text-blue-600" />
+              {ep.href}
+            </a>
+          ))}
+        </div>
+      </header>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <section className="rounded-2xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
+          <h2 className="font-display text-lg font-bold text-[#111827] dark:text-white">
+            {tx('Core Pages & Hubs')}
+          </h2>
+          <ul className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
+            {mainLinks.map((item) => (
+              <li key={item.path}>
+                <a
+                  href={item.path}
+                  onClick={(e) => handleNav(e, item.path)}
+                  className="text-[var(--brand-accent,#2563EB)] hover:underline"
+                >
+                  {tx(item.label)}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="rounded-2xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
+          <h2 className="font-display text-lg font-bold text-[#111827] dark:text-white">
+            {tx('Learning Guides')} ({GUIDES_CATALOG.length})
+          </h2>
+          <ul className="mt-3 space-y-2 text-sm">
+            {GUIDES_CATALOG.map((guide) => (
+              <li key={guide.slug}>
+                <a
+                  href={`/guides/${guide.slug}`}
+                  onClick={(e) => handleNav(e, `/guides/${guide.slug}`)}
+                  className="text-[var(--brand-accent,#2563EB)] hover:underline"
+                >
+                  {guide.title}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+
+      <section className="space-y-5">
+        <h2 className="font-display text-2xl font-bold text-[#111827] dark:text-white">
+          {tx('All Tools by Category')} ({liveTools.length})
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {categories.map((catKey) => {
+            const meta = localizeCategoryMeta(catKey, language, CATEGORY_META[catKey]);
+            const catTools = liveTools.filter((t) => t.category === catKey);
+            if (catTools.length === 0) return null;
+            return (
+              <div
+                key={catKey}
+                className="rounded-2xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-5"
+              >
+                <a
+                  href={CATEGORY_META[catKey].path}
+                  onClick={(e) => handleNav(e, CATEGORY_META[catKey].path)}
+                  className="font-display text-base font-bold text-[#111827] dark:text-white hover:text-[var(--brand-accent,#2563EB)]"
+                >
+                  {meta.name} ({catTools.length})
+                </a>
+                <ul className="mt-3 space-y-1.5 text-sm">
+                  {catTools.map((tool) => (
+                    <li key={tool.id}>
+                      <a
+                        href={tool.path}
+                        onClick={(e) => handleNav(e, tool.path)}
+                        className="text-[#475569] dark:text-slate-300 hover:text-[var(--brand-accent,#2563EB)] hover:underline"
+                      >
+                        {tool.name}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    </div>
+  );
+}
+
